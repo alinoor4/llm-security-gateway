@@ -1,10 +1,6 @@
 # 🔐 Secure LLM Gateway
 
 A modular security gateway for Large Language Model applications built with **FastAPI** and **Microsoft Presidio**. It detects prompt injection attempts, identifies and anonymizes PII, and enforces configurable policy decisions before any input reaches an LLM backend.
-
-> **Course:** Artificial Intelligence (CSC 262) — Lab Mid  
-> **Instructor:** Tooba Tehreem, COMSATS University Islamabad, Wah Campus
-
 ---
 
 ## 📌 Table of Contents
@@ -294,15 +290,6 @@ pip install -r requirements.txt
 python -m spacy download en_core_web_lg
 ```
 
----
-
-## Demo Video
-
-> 🎥 Watch the 2–3 minute system demo here:  
-> **[Insert your demo video link here]**
-
----
-
 ## Academic Integrity
 
-This project was developed as part of CSC 262 Lab Mid assessment at COMSATS University Islamabad, Wah Campus. All code is original and written by the student.
+This project was developed as part of CSC 262 Lab Mid assessment at COMSATS University Islamabad, Wah Campus.
