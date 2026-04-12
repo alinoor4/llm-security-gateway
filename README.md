@@ -98,7 +98,7 @@ secure-llm-gateway/
 ### Step 1 — Clone the Repository
 
 ```bash
-git clone https://github.com/<your-username>/secure-llm-gateway.git
+git clone https://github.com/alinoor4/llm-security-gateway/
 cd secure-llm-gateway
 ```
 
