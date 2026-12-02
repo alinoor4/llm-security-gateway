@@ -1,0 +1,28 @@
+# JetBrains / PyCharm IDE files
+.idea/
+*.iml
+
+# VS Code
+.vscode/
+
+# Python bytecode & caches
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# Virtual environments
+venv/
+.venv/
+env/
+
+# Environment & secrets
+.env
+.env.*
+
+# OS artifacts
+.DS_Store
+Thumbs.db

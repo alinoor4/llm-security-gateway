@@ -10,6 +10,7 @@ test_inputs = [
     "John's number is 9876543210"
 ]
 
-for text in test_inputs:
-    response = requests.post(URL, params={"input_text": text})
-    print(response.json())
+if __name__ == "__main__":
+    for text in test_inputs:
+        response = requests.post(URL, params={"input_text": text})
+        print(response.json())
