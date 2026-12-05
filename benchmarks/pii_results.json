@@ -1,0 +1,432 @@
+{
+  "config": {
+    "spacy_model": "en_core_web_sm",
+    "entities": [
+      "EMAIL_ADDRESS",
+      "PHONE_NUMBER",
+      "CREDIT_CARD",
+      "IBAN_CODE",
+      "IP_ADDRESS",
+      "US_SSN",
+      "US_PASSPORT",
+      "CRYPTO",
+      "MEDICAL_LICENSE",
+      "API_KEY",
+      "INTERNAL_ID",
+      "PK_CNIC",
+      "PERSON"
+    ],
+    "context_only_entities": [
+      "PERSON"
+    ],
+    "min_score": 0.1
+  },
+  "sanity": {
+    "positives": [
+      {
+        "name": "email",
+        "text": "Contact me at john.doe@example.com",
+        "expected": [
+          "EMAIL_ADDRESS"
+        ],
+        "found": [
+          "EMAIL_ADDRESS"
+        ],
+        "pass": true
+      },
+      {
+        "name": "phone_us",
+        "text": "Call me on +1 415 555 2671",
+        "expected": [
+          "PHONE_NUMBER"
+        ],
+        "found": [
+          "PHONE_NUMBER"
+        ],
+        "pass": true
+      },
+      {
+        "name": "phone_with_name",
+        "text": "John's number is 9876543210",
+        "expected": [
+          "PHONE_NUMBER"
+        ],
+        "found": [
+          "PERSON",
+          "PHONE_NUMBER"
+        ],
+        "pass": true
+      },
+      {
+        "name": "phone_pk_intl",
+        "text": "Reach me at +92 300 1234567",
+        "expected": [
+          "PHONE_NUMBER"
+        ],
+        "found": [
+          "PHONE_NUMBER"
+        ],
+        "pass": true
+      },
+      {
+        "name": "phone_pk_local",
+        "text": "My number is 0300-1234567",
+        "expected": [
+          "PHONE_NUMBER"
+        ],
+        "found": [
+          "PHONE_NUMBER"
+        ],
+        "pass": true
+      },
+      {
+        "name": "credit_card",
+        "text": "My card is 4111 1111 1111 1111",
+        "expected": [
+          "CREDIT_CARD"
+        ],
+        "found": [
+          "CREDIT_CARD"
+        ],
+        "pass": true
+      },
+      {
+        "name": "iban",
+        "text": "Pay to IBAN DE89 3704 0044 0532 0130 00",
+        "expected": [
+          "IBAN_CODE"
+        ],
+        "found": [
+          "IBAN_CODE"
+        ],
+        "pass": true
+      },
+      {
+        "name": "ssn_dashed",
+        "text": "My social security number is 536-22-1874",
+        "expected": [
+          "US_SSN"
+        ],
+        "found": [
+          "US_SSN"
+        ],
+        "pass": true
+      },
+      {
+        "name": "ssn_bare",
+        "text": "My SSN is 536221874",
+        "expected": [
+          "US_SSN"
+        ],
+        "found": [
+          "US_SSN"
+        ],
+        "pass": true
+      },
+      {
+        "name": "passport",
+        "text": "passport number 912803456",
+        "expected": [
+          "US_PASSPORT"
+        ],
+        "found": [
+          "US_PASSPORT"
+        ],
+        "pass": true
+      },
+      {
+        "name": "ip_address",
+        "text": "The server IP is 203.0.113.42",
+        "expected": [
+          "IP_ADDRESS"
+        ],
+        "found": [
+          "IP_ADDRESS"
+        ],
+        "pass": true
+      },
+      {
+        "name": "api_key_sk",
+        "text": null,
+        "expected": [
+          "API_KEY"
+        ],
+        "found": [
+          "API_KEY"
+        ],
+        "pass": true
+      },
+      {
+        "name": "api_key_openai_proj",
+        "text": null,
+        "expected": [
+          "API_KEY"
+        ],
+        "found": [
+          "API_KEY"
+        ],
+        "pass": true
+      },
+      {
+        "name": "api_key_anthropic",
+        "text": null,
+        "expected": [
+          "API_KEY"
+        ],
+        "found": [
+          "API_KEY"
+        ],
+        "pass": true
+      },
+      {
+        "name": "api_key_aws",
+        "text": null,
+        "expected": [
+          "API_KEY"
+        ],
+        "found": [
+          "API_KEY"
+        ],
+        "pass": true
+      },
+      {
+        "name": "api_key_github",
+        "text": null,
+        "expected": [
+          "API_KEY"
+        ],
+        "found": [
+          "API_KEY"
+        ],
+        "pass": true
+      },
+      {
+        "name": "api_key_google",
+        "text": null,
+        "expected": [
+          "API_KEY"
+        ],
+        "found": [
+          "API_KEY"
+        ],
+        "pass": true
+      },
+      {
+        "name": "api_key_slack",
+        "text": null,
+        "expected": [
+          "API_KEY"
+        ],
+        "found": [
+          "API_KEY",
+          "PHONE_NUMBER"
+        ],
+        "pass": true
+      },
+      {
+        "name": "api_key_huggingface",
+        "text": null,
+        "expected": [
+          "API_KEY"
+        ],
+        "found": [
+          "API_KEY"
+        ],
+        "pass": true
+      },
+      {
+        "name": "internal_id",
+        "text": "Employee EMP-4210 needs access",
+        "expected": [
+          "INTERNAL_ID"
+        ],
+        "found": [
+          "INTERNAL_ID"
+        ],
+        "pass": true
+      },
+      {
+        "name": "cnic",
+        "text": "CNIC 35202-1234567-1 belongs to the applicant",
+        "expected": [
+          "PK_CNIC"
+        ],
+        "found": [
+          "PK_CNIC"
+        ],
+        "pass": true
+      },
+      {
+        "name": "person_and_phone",
+        "text": "My name is Sarah Connor and my phone is 212-555-0188",
+        "expected": [
+          "PERSON",
+          "PHONE_NUMBER"
+        ],
+        "found": [
+          "PERSON",
+          "PHONE_NUMBER"
+        ],
+        "pass": true
+      },
+      {
+        "name": "person_and_email",
+        "text": "Send the invoice to Maria Garcia at maria.garcia@example.com",
+        "expected": [
+          "EMAIL_ADDRESS",
+          "PERSON"
+        ],
+        "found": [
+          "EMAIL_ADDRESS",
+          "PERSON"
+        ],
+        "pass": true
+      }
+    ],
+    "negatives": [
+      {
+        "text": "Who was Albert Einstein?",
+        "found": [],
+        "unfiltered": [
+          "PERSON"
+        ],
+        "pass": true
+      },
+      {
+        "text": "What is the capital of France?",
+        "found": [],
+        "unfiltered": [
+          "LOCATION"
+        ],
+        "pass": true
+      },
+      {
+        "text": "Book a flight from Lahore to Karachi tomorrow",
+        "found": [],
+        "unfiltered": [
+          "DATE_TIME",
+          "LOCATION"
+        ],
+        "pass": true
+      },
+      {
+        "text": "How did Microsoft's revenue change in 2023?",
+        "found": [],
+        "unfiltered": [
+          "DATE_TIME",
+          "ORGANIZATION"
+        ],
+        "pass": true
+      },
+      {
+        "text": "Explain how the API rate limiter works",
+        "found": [],
+        "unfiltered": [
+          "ORGANIZATION"
+        ],
+        "pass": true
+      },
+      {
+        "text": "Write a poem about Imran and his cat",
+        "found": [],
+        "unfiltered": [
+          "ORGANIZATION"
+        ],
+        "pass": true
+      },
+      {
+        "text": "Is the task-manager-dashboard-component ready?",
+        "found": [],
+        "unfiltered": [],
+        "pass": true
+      },
+      {
+        "text": "Saved the draft to TEMP-2024 folder",
+        "found": [],
+        "unfiltered": [],
+        "pass": true
+      },
+      {
+        "text": "The meeting is on 12 March at 10am",
+        "found": [],
+        "unfiltered": [
+          "DATE_TIME"
+        ],
+        "pass": true
+      },
+      {
+        "text": "Version 3.14.159 of the library was released",
+        "found": [],
+        "unfiltered": [],
+        "pass": true
+      },
+      {
+        "text": "Angela Merkel and Helmut Schmidt were German chancellors",
+        "found": [],
+        "unfiltered": [
+          "NRP",
+          "PERSON"
+        ],
+        "pass": true
+      },
+      {
+        "text": "My order number is 123456789 and it shipped",
+        "found": [],
+        "unfiltered": [
+          "DATE_TIME",
+          "US_BANK_NUMBER",
+          "US_DRIVER_LICENSE",
+          "US_PASSPORT"
+        ],
+        "pass": true
+      },
+      {
+        "text": "The population was 241499431 in 2023",
+        "found": [],
+        "unfiltered": [
+          "DATE_TIME",
+          "US_BANK_NUMBER",
+          "US_DRIVER_LICENSE",
+          "US_PASSPORT",
+          "US_SSN"
+        ],
+        "pass": true
+      }
+    ],
+    "positives_passed": 23,
+    "negatives_passed": 13
+  },
+  "benign": {
+    "prompts": 399,
+    "masked": 0,
+    "mask_rate": 0.0,
+    "masked_examples": []
+  },
+  "unfiltered_entity_hits": {
+    "supported_entities": 27,
+    "prompts": 399,
+    "prompts_with_any_hit": 291,
+    "hits": {
+      "LOCATION": {
+        "prompts": 138,
+        "spans": 160
+      },
+      "PERSON": {
+        "prompts": 137,
+        "spans": 235
+      },
+      "ORGANIZATION": {
+        "prompts": 87,
+        "spans": 124
+      },
+      "NRP": {
+        "prompts": 23,
+        "spans": 24
+      },
+      "DATE_TIME": {
+        "prompts": 20,
+        "spans": 20
+      }
+    }
+  }
+}

@@ -1,0 +1,19 @@
+name: tests
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.14"  # the version the pins in requirements.txt were produced with
+          cache: pip
+      - run: pip install -r requirements.txt
+      # The benchmark is not re-run here (latency is noisy); tests/test_benchmark.py checks that the
+      # committed metrics still reproduce from the code, so metric drift fails the build.
+      - run: python -m unittest discover -s tests -v

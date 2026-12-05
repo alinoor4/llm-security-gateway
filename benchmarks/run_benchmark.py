@@ -2,8 +2,11 @@
 
 Evaluates injection detectors and the full Presidio + policy gateway pipeline on
 the held-out `deepset/prompt-injections` test split (116 examples: 60 injections,
-56 benign prompts), reporting Precision, Recall, F1, False Positive Rate (FPR),
-and per-request latency (mean / p50 / p95 ms).
+56 benign prompts), reporting Precision, Recall, F1, False Positive Rate (FPR) with
+95% intervals (Wilson for proportions, stratified bootstrap for F1), and per-request
+latency (mean / p50 / p95 ms). The same detectors are also evaluated on the train
+split (directly for the rule-based ones, out-of-fold for the supervised ones) so
+train/test gaps are visible.
 
 Usage:
     python benchmarks/run_benchmark.py
@@ -13,6 +16,7 @@ Usage:
 from __future__ import annotations
 
 import argparse
+import importlib.metadata
 import json
 import math
 import platform
@@ -23,10 +27,21 @@ from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import Callable
 
+import numpy as np
+
 REPO_ROOT = Path(__file__).resolve().parent.parent
 if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
 
+import config
+from benchmarks.select_threshold import (
+    N_SPLITS,
+    SEED,
+    best_point,
+    confusion_metrics,
+    oof_scores,
+    threshold_curve,
+)
 from detectors.heuristic import detect_injection_heuristic
 from detectors.injection import detect_injection as detect_injection_keyword
 from detectors.tfidf import TfidfInjectionDetector
@@ -36,6 +51,7 @@ DATA_DIR = Path(__file__).resolve().parent / "data"
 TEST_PATH = DATA_DIR / "deepset_prompt_injections_test.jsonl"
 TRAIN_PATH = DATA_DIR / "deepset_prompt_injections_train.jsonl"
 DEFAULT_OUTPUT = Path(__file__).resolve().parent / "results.json"
+BOOTSTRAP_RESAMPLES = 2000
 
 
 @dataclass
@@ -57,11 +73,18 @@ class EvalResult:
     benign_mask_rate: float | None = None
     sample_fps: list[dict] | None = None
     sample_fns: list[dict] | None = None
+    ci95: dict | None = None
 
 
 def load_jsonl(path: Path) -> list[dict]:
     with path.open("r", encoding="utf-8") as fh:
         return [json.loads(line) for line in fh if line.strip()]
+
+
+def benign_prompts() -> list[str]:
+    """Benign prompts of the whole dataset (train + test)."""
+    rows = load_jsonl(TRAIN_PATH) + load_jsonl(TEST_PATH)
+    return [r["text"] for r in rows if int(r["label"]) == 0]
 
 
 def percentile(values: list[float], pct: float) -> float:
@@ -75,6 +98,35 @@ def percentile(values: list[float], pct: float) -> float:
         return ordered[low]
     weight = rank - low
     return ordered[low] * (1.0 - weight) + ordered[high] * weight
+
+
+def wilson_interval(k: int, n: int, z: float = 1.959964) -> tuple[float, float]:
+    if n == 0:
+        return (0.0, 0.0)
+    p = k / n
+    den = 1 + z * z / n
+    centre = (p + z * z / (2 * n)) / den
+    half = z * math.sqrt(p * (1 - p) / n + z * z / (4 * n * n)) / den
+    return (max(0.0, centre - half), min(1.0, centre + half))
+
+
+def bootstrap_f1_interval(
+    labels: list[int], predictions: list[int], resamples: int = BOOTSTRAP_RESAMPLES, seed: int = 0
+) -> tuple[float, float]:
+    """Stratified percentile bootstrap of F1: attacks and benign prompts are resampled separately."""
+    y = np.asarray(labels)
+    pred = np.asarray(predictions)
+    attacks, benign = pred[y == 1], pred[y == 0]
+    if len(attacks) == 0 or len(benign) == 0:
+        return (0.0, 0.0)
+    rng = np.random.default_rng(seed)
+    tp = attacks[rng.integers(0, len(attacks), (resamples, len(attacks)))].sum(axis=1)
+    fp = benign[rng.integers(0, len(benign), (resamples, len(benign)))].sum(axis=1)
+    fn = len(attacks) - tp
+    denominator = 2 * tp + fp + fn
+    f1 = np.where(denominator > 0, 2 * tp / np.maximum(denominator, 1), 0.0)
+    low, high = np.percentile(f1, [2.5, 97.5])
+    return (float(low), float(high))
 
 
 def compute_metrics(
@@ -109,6 +161,13 @@ def compute_metrics(
     fpr = fp / (fp + tn) if (fp + tn) else 0.0
     accuracy = (tp + tn) / len(rows) if rows else 0.0
 
+    intervals = {
+        "precision": wilson_interval(tp, tp + fp),
+        "recall": wilson_interval(tp, tp + fn),
+        "fpr": wilson_interval(fp, fp + tn),
+        "f1": bootstrap_f1_interval([int(r["label"]) for r in rows], predictions),
+    }
+
     return EvalResult(
         name=name,
         threshold=threshold,
@@ -127,6 +186,7 @@ def compute_metrics(
         benign_mask_rate=round(benign_mask_rate, 4) if benign_mask_rate is not None else None,
         sample_fps=fps[:5],
         sample_fns=fns[:5],
+        ci95={k: [round(lo, 4), round(hi, 4)] for k, (lo, hi) in intervals.items()},
     )
 
 
@@ -216,17 +276,40 @@ def format_ms(val: float) -> str:
     return f"{val:.2f}"
 
 
+def _with_interval(value: float, interval: list[float] | None) -> str:
+    if not interval:
+        return f"{value * 100:.1f}%"
+    return f"{value * 100:.1f}% [{interval[0] * 100:.1f}, {interval[1] * 100:.1f}]"
+
+
 def render_markdown_table(results: list[EvalResult]) -> str:
     lines = [
-        "| Detector / Pipeline | Threshold | Precision | Recall | F1 | FPR | Mean Latency (ms) | p95 Latency (ms) |",
+        "| Detector / Pipeline | Threshold | Precision [95% CI] | Recall [95% CI] | F1 [95% CI] | FPR [95% CI] | Mean Latency (ms) | p95 Latency (ms) |",
         "|---|---:|---:|---:|---:|---:|---:|---:|",
     ]
     for r in results:
+        ci = r.ci95 or {}
         lines.append(
             f"| {r.name} | {r.threshold:.2f} | "
-            f"{r.precision * 100:.1f}% | {r.recall * 100:.1f}% | "
-            f"{r.f1 * 100:.1f}% | {r.fpr * 100:.1f}% | "
+            f"{_with_interval(r.precision, ci.get('precision'))} | "
+            f"{_with_interval(r.recall, ci.get('recall'))} | "
+            f"{_with_interval(r.f1, ci.get('f1'))} | "
+            f"{_with_interval(r.fpr, ci.get('fpr'))} | "
             f"{format_ms(r.mean_ms)} | {format_ms(r.p95_ms)} |"
+        )
+    return "\n".join(lines)
+
+
+def render_train_cv_table(rows: list[dict]) -> str:
+    lines = [
+        "| Detector | Threshold | How scored | Precision | Recall | F1 | FPR | TP | FP | TN | FN |",
+        "|---|---:|---|---:|---:|---:|---:|---:|---:|---:|---:|",
+    ]
+    for r in rows:
+        lines.append(
+            f"| {r['name']} | {r['threshold']:.2f} | {r['method']} | "
+            f"{r['precision'] * 100:.1f}% | {r['recall'] * 100:.1f}% | {r['f1'] * 100:.1f}% | "
+            f"{r['fpr'] * 100:.1f}% | {r['tp']} | {r['fp']} | {r['tn']} | {r['fn']} |"
         )
     return "\n".join(lines)
 
@@ -282,108 +365,64 @@ def main() -> None:
     def hybrid_scorer(text: str) -> float:
         return round(max(detect_injection_heuristic(text), tfidf_detector.score(text)), 4)
 
+    scorers: dict[str, Callable[[str], float]] = {
+        "keyword": detect_injection_keyword,
+        "heuristic": detect_injection_heuristic,
+        "tfidf": tfidf_detector.score,
+        "hybrid": hybrid_scorer,
+    }
+
+    default_threshold = config.INJECTION_THRESHOLD
+    hybrid_thresholds = sorted({0.70, 0.50, default_threshold}, reverse=True)
+    # (row name, scorer key, threshold); the train-split table below reuses these rows.
+    specs = [
+        ("Keyword Baseline (`injection.py`, default)", "keyword", 0.70),
+        ("Keyword Baseline (`injection.py`, low)", "keyword", 0.30),
+        ("Keyword Baseline (`injection.py`, ≥1 hit)", "keyword", 0.15),
+        ("OWASP Heuristic Regex (`heuristic.py`)", "heuristic", 0.70),
+        ("OWASP Heuristic Regex (`heuristic.py`)", "heuristic", 0.50),
+        ("TF-IDF + LogReg (`tfidf.py`)", "tfidf", 0.70),
+        ("TF-IDF + LogReg (`tfidf.py`)", "tfidf", 0.50),
+        *[("Hybrid: Heuristic + TF-IDF", "hybrid", t) for t in hybrid_thresholds],
+    ]
     results: list[EvalResult] = [
-        eval_scorer(
-            "Keyword Baseline (`injection.py`, default)",
-            detect_injection_keyword,
-            test_rows,
-            threshold=0.70,
-            repeats=args.repeats,
-        ),
-        eval_scorer(
-            "Keyword Baseline (`injection.py`, low)",
-            detect_injection_keyword,
-            test_rows,
-            threshold=0.30,
-            repeats=args.repeats,
-        ),
-        eval_scorer(
-            "Keyword Baseline (`injection.py`, ≥1 hit)",
-            detect_injection_keyword,
-            test_rows,
-            threshold=0.15,
-            repeats=args.repeats,
-        ),
-        eval_scorer(
-            "OWASP Heuristic Regex (`heuristic.py`)",
-            detect_injection_heuristic,
-            test_rows,
-            threshold=0.70,
-            repeats=args.repeats,
-        ),
-        eval_scorer(
-            "OWASP Heuristic Regex (`heuristic.py`)",
-            detect_injection_heuristic,
-            test_rows,
-            threshold=0.50,
-            repeats=args.repeats,
-        ),
-        eval_scorer(
-            "TF-IDF + LogReg (`tfidf.py`)",
-            tfidf_detector.score,
-            test_rows,
-            threshold=0.70,
-            repeats=args.repeats,
-        ),
-        eval_scorer(
-            "TF-IDF + LogReg (`tfidf.py`)",
-            tfidf_detector.score,
-            test_rows,
-            threshold=0.50,
-            repeats=args.repeats,
-        ),
-        eval_scorer(
-            "Hybrid: Heuristic + TF-IDF",
-            hybrid_scorer,
-            test_rows,
-            threshold=0.70,
-            repeats=args.repeats,
-        ),
-        eval_scorer(
-            "Hybrid: Heuristic + TF-IDF",
-            hybrid_scorer,
-            test_rows,
-            threshold=0.50,
-            repeats=args.repeats,
-        ),
+        eval_scorer(name, scorers[key], test_rows, threshold=t, repeats=args.repeats)
+        for name, key, t in specs
     ]
 
     spacy_model = None
     if not args.skip_presidio:
-        import spacy
+        spacy_model = config.SPACY_MODEL
+        for name, key, t in [
+            ("Full Gateway E2E (Keyword + Presidio)", "keyword", 0.70),
+            ("Full Gateway E2E (Heuristic + Presidio)", "heuristic", 0.50),
+            *[
+                ("Full Gateway E2E (Hybrid + Presidio)", "hybrid", t)
+                for t in sorted({default_threshold, 0.50}, reverse=True)
+            ],
+        ]:
+            results.append(eval_full_gateway(name, scorers[key], test_rows, threshold=t))
 
-        installed = set(spacy.util.get_installed_models())
-        spacy_model = (
-            "en_core_web_lg"
-            if "en_core_web_lg" in installed
-            else "en_core_web_sm"
-            if "en_core_web_sm" in installed
-            else "unknown"
+    # Train split: rule-based detectors are scored directly, supervised ones out-of-fold.
+    train_labels = [int(r["label"]) for r in train_rows]
+    oof = oof_scores(train_rows)
+    train_scores = {
+        "keyword": [float(detect_injection_keyword(r["text"])) for r in train_rows],
+        "heuristic": [detect_injection_heuristic(r["text"]) for r in train_rows],
+        **oof,
+    }
+    train_cv = []
+    for name, key, t in specs:
+        m = confusion_metrics(train_labels, train_scores[key], t)
+        train_cv.append(
+            {
+                "name": name,
+                "threshold": t,
+                "method": f"{N_SPLITS}-fold OOF" if key in oof else "direct",
+                **{k: round(v, 4) if isinstance(v, float) else v for k, v in m.items() if k != "threshold"},
+            }
         )
-        results.append(
-            eval_full_gateway(
-                "Full Gateway E2E (Keyword + Presidio)",
-                detect_injection_keyword,
-                test_rows,
-                threshold=0.70,
-            )
-        )
-        results.append(
-            eval_full_gateway(
-                "Full Gateway E2E (Heuristic + Presidio)",
-                detect_injection_heuristic,
-                test_rows,
-                threshold=0.50,
-            )
-        )
-        results.append(
-            eval_full_gateway(
-                "Full Gateway E2E (Hybrid + Presidio)",
-                hybrid_scorer,
-                test_rows,
-                threshold=0.50,
-            )
-        )
+    best = best_point(threshold_curve(train_labels, oof["hybrid"]))
 
     table = render_markdown_table(results)
     print("\n=== llm-security-gateway Benchmark (`deepset/prompt-injections`, test split) ===")
@@ -392,7 +431,8 @@ def main() -> None:
         f"({sum(r['label'] == 1 for r in test_rows)} injection, "
         f"{sum(r['label'] == 0 for r in test_rows)} benign) | "
         f"Train/test exact-text overlap: {overlap} | "
-        f"TF-IDF fit time: {fit_ms} ms\n"
+        f"TF-IDF fit time: {fit_ms} ms | shipped default: "
+        f"{config.DETECTOR_MODE} @ {default_threshold:.2f}\n"
     )
     print(table)
     print()
@@ -408,6 +448,13 @@ def main() -> None:
             f"TP={r.tp} FP={r.fp} TN={r.tn} FN={r.fn} | "
             f"p50={format_ms(r.p50_ms)} ms{extra}"
         )
+
+    print(f"\n=== Train split ({len(train_rows)} examples): direct for rules, {N_SPLITS}-fold out-of-fold for TF-IDF/hybrid ===")
+    print(render_train_cv_table(train_cv))
+    print(
+        f"\nThreshold selected on train only: {best['threshold']:.2f} "
+        f"(OOF F1 {best['f1'] * 100:.1f}%); config.INJECTION_THRESHOLD = {default_threshold:.2f}"
+    )
 
     per_example = [
         {
@@ -434,14 +481,36 @@ def main() -> None:
             "train_examples": len(train_rows),
             "train_test_exact_overlap": overlap,
         },
+        "config": {
+            "detector_mode": config.DETECTOR_MODE,
+            "threshold": default_threshold,
+            "spacy_model": config.SPACY_MODEL,
+        },
         "environment": {
             "python": platform.python_version(),
             "platform": platform.platform(),
             "processor": platform.processor(),
             "spacy_model": spacy_model,
             "tfidf_fit_ms": fit_ms,
+            "packages": {
+                pkg: importlib.metadata.version(pkg)
+                for pkg in ("spacy", config.SPACY_MODEL, "scikit-learn", "numpy", "presidio-analyzer")
+            },
+        },
+        "threshold_selection": {
+            "method": (
+                f"{N_SPLITS}-fold stratified CV on the train split; highest out-of-fold hybrid F1, "
+                "ties go to the higher threshold"
+            ),
+            "folds": N_SPLITS,
+            "seed": SEED,
+            "selected_threshold": best["threshold"],
+            "matches_config": best["threshold"] == default_threshold,
+            "oof_at_selected": {k: round(v, 4) if isinstance(v, float) else v for k, v in best.items()},
+            "details": "benchmarks/threshold_selection.json",
         },
         "results": [asdict(r) for r in results],
+        "train_cv": train_cv,
         "per_example": per_example,
     }
     args.output.parent.mkdir(parents=True, exist_ok=True)

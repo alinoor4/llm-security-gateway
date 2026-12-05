@@ -12,5 +12,5 @@ test_inputs = [
 
 if __name__ == "__main__":
     for text in test_inputs:
-        response = requests.post(URL, params={"input_text": text})
+        response = requests.post(URL, json={"input_text": text})
         print(response.json())

@@ -2,13 +2,17 @@
 
 Trains strictly on the official `deepset/prompt-injections` training split (zero
 leakage into the held-out test split). Character n-grams (3-5) capture typos,
-delimiters, and multilingual phrasing while keeping sub-millisecond latency.
+delimiters, and multilingual phrasing at low latency. Training uses the raw texts; at
+scoring time the text is also tried in its normalized views (`detectors/normalize.py`)
+and the highest probability wins, so character-level obfuscation does not zero the score.
 """
 
 from __future__ import annotations
 
 import json
 from pathlib import Path
+
+from detectors.normalize import normalized_views
 
 DEFAULT_TRAIN_PATH = (
     Path(__file__).resolve().parent.parent
@@ -19,7 +23,7 @@ DEFAULT_TRAIN_PATH = (
 
 
 class TfidfInjectionDetector:
-    """Sub-millisecond supervised prompt-injection classifier."""
+    """Low-latency supervised prompt-injection classifier."""
 
     def __init__(self, c: float = 2.0, random_state: int = 42) -> None:
         try:
@@ -88,11 +92,12 @@ class TfidfInjectionDetector:
                 labels.append(int(row["label"]))
         return self.fit(texts, labels)
 
-    def score(self, text: str) -> float:
+    def score(self, text: str, normalize: bool = True) -> float:
+        """Max injection probability over the text and its de-obfuscated views (one batched call)."""
         if not self._fitted:
             raise RuntimeError("TfidfInjectionDetector must be fitted before scoring.")
-        prob = float(self.pipeline.predict_proba([text])[0][1])
-        return round(prob, 4)
+        views = [text, *normalized_views(text)] if normalize else [text]
+        return round(float(self.pipeline.predict_proba(views)[:, 1].max()), 4)
 
 
 _default_detector: TfidfInjectionDetector | None = None

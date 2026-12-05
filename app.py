@@ -4,7 +4,9 @@ import json
 from pathlib import Path
 import time
 
-from config import DETECTOR_MODE
+from pydantic import BaseModel, Field
+
+from config import DETECTOR_MODE, MAX_INPUT_CHARS
 from detectors import score_injection
 from presidio_module.analyzer import analyze_text
 from presidio_module.anonymizer import anonymize_text
@@ -17,9 +19,14 @@ BENCHMARK_DIR = Path(__file__).resolve().parent / "benchmarks"
 DASHBOARD_PATH = BENCHMARK_DIR / "dashboard.html"
 RESULTS_PATH = BENCHMARK_DIR / "results.json"
 
+class AnalyzeRequest(BaseModel):
+    input_text: str = Field(..., min_length=1, max_length=MAX_INPUT_CHARS)
+
+
 @app.post("/analyze")
-def analyze(input_text: str):
-    start = time.time()
+def analyze(request: AnalyzeRequest):
+    input_text = request.input_text
+    start = time.perf_counter()
 
     # Step 1: Injection Detection
     injection_score = score_injection(input_text, mode=DETECTOR_MODE)
@@ -38,9 +45,9 @@ def analyze(input_text: str):
     else:
         output = input_text
 
-    latency = time.time() - start
+    latency = time.perf_counter() - start
 
-    log_request(input_text, decision, latency)
+    log_request(decision, latency, injection_score, len(pii_results), len(input_text))
 
     return {
         "decision": decision,

@@ -68,11 +68,12 @@ THEMES = {
 }
 
 
-def compute_threshold_curve(per_example: list[dict], detector_key: str) -> list[dict]:
-    """Compute Precision, Recall, F1, FPR across thresholds 0.05..0.95."""
+def compute_threshold_curve(
+    per_example: list[dict], detector_key: str, thresholds: list[float] | None = None
+) -> list[dict]:
+    """Compute Precision, Recall, F1, FPR across thresholds (default 0.05..0.95 in steps of 0.05)."""
     curve = []
-    for step in range(5, 96, 5):
-        t = round(step / 100.0, 2)
+    for t in thresholds or [round(step / 100.0, 2) for step in range(5, 96, 5)]:
         tp = fp = tn = fn = 0
         for row in per_example:
             y = int(row["label"])
@@ -120,6 +121,29 @@ def _find_result(results: list[dict], prefix: str, threshold: float) -> dict:
     raise KeyError(f"Result not found for {prefix!r} at threshold {threshold}")
 
 
+# Each end-to-end row and the standalone detector row it wraps.
+E2E_DETECTOR_PREFIX = {
+    "Full Gateway E2E (Keyword": "Keyword Baseline (`injection.py`, default)",
+    "Full Gateway E2E (Heuristic": "OWASP Heuristic Regex",
+    "Full Gateway E2E (Hybrid": "Hybrid: Heuristic + TF-IDF",
+}
+
+
+def _non_detector_share_range(results: list[dict]) -> tuple[float, float]:
+    """Min/max percent of end-to-end mean latency spent outside the injection detector."""
+    shares = [
+        100.0 * (1.0 - _find_result(results, detector, r["threshold"])["mean_ms"] / r["mean_ms"])
+        for r in results
+        for e2e_prefix, detector in E2E_DETECTOR_PREFIX.items()
+        if r["name"].startswith(e2e_prefix)
+    ]
+    return min(shares), max(shares)
+
+
+def _pct(value: float) -> str:
+    return f"{value * 100.0:.1f}%"
+
+
 def plot_pareto(data: dict, theme_name: str, out_path: Path) -> None:
     theme = THEMES[theme_name]
     results = data["results"]
@@ -131,14 +155,15 @@ def plot_pareto(data: dict, theme_name: str, out_path: Path) -> None:
 
     ax.set_xscale("log")
     ax.set_xlim(5e-4, 85.0)
-    ax.set_ylim(-7.0, 105.0)
+    ax.set_ylim(-7.0, 112.0)
 
     # Shade Presidio NER latency zone
+    share_lo, share_hi = _non_detector_share_range(results)
     ax.axvspan(5.0, 85.0, color=theme["presidio_shade"], alpha=0.65, zorder=0)
     ax.text(
         26.0,
         30.0,
-        "Full Gateway E2E Zone\n(Presidio NER = ~86-99%\nof total latency)",
+        f"Full Gateway E2E Zone\n(Presidio + policy = {share_lo:.0f}-{share_hi:.0f}%\nof total latency)",
         ha="center",
         va="center",
         fontsize=8.3,
@@ -201,92 +226,52 @@ def plot_pareto(data: dict, theme_name: str, out_path: Path) -> None:
             zorder=4,
         )
 
-    # Carefully placed non-overlapping annotations
+    # Carefully placed non-overlapping annotations; every number comes from results.json.
+    default_t = data["config"]["threshold"]
+    hybrid, e2e_hybrid = "Hybrid: Heuristic + TF-IDF", "Full Gateway E2E (Hybrid"
+
+    def stats(label: str, r: dict) -> str:
+        return f"{label}\n{_pct(r['f1'])} F1 | {_pct(r['fpr'])} FPR"
+
+    def tag(r: dict) -> str:
+        return " [default]" if abs(r["threshold"] - default_t) < 1e-6 else ""
+
     kw_def = _find_result(results, "Keyword Baseline (`injection.py`, default)", 0.70)
+    kw_thresholds = ", ".join(
+        f"{t:.2f}" for t in sorted(r["threshold"] for r in results if r["name"].startswith("Keyword Baseline"))
+    )
+    e2e_kw = _find_result(results, "Full Gateway E2E (Keyword", 0.70)
+    e2e_h = _find_result(results, "Full Gateway E2E (Heuristic", 0.50)
     h_70 = _find_result(results, "OWASP Heuristic Regex", 0.70)
     h_50 = _find_result(results, "OWASP Heuristic Regex", 0.50)
     t_70 = _find_result(results, "TF-IDF + LogReg", 0.70)
     t_50 = _find_result(results, "TF-IDF + LogReg", 0.50)
-    hy_70 = _find_result(results, "Hybrid: Heuristic + TF-IDF", 0.70)
-    hy_50 = _find_result(results, "Hybrid: Heuristic + TF-IDF", 0.50)
-    e2e_kw = _find_result(results, "Full Gateway E2E (Keyword", 0.70)
-    e2e_h = _find_result(results, "Full Gateway E2E (Heuristic", 0.50)
-    e2e_hy = _find_result(results, "Full Gateway E2E (Hybrid", 0.50)
 
     annotations = [
-        (
-            kw_def["mean_ms"],
-            kw_def["f1"] * 100.0,
-            "Keyword Baseline (t=0.15, 0.30, 0.70)\n0.0% F1 | 0.001 ms",
-            (22, 16),
-            "left",
-        ),
-        (
-            h_70["mean_ms"],
-            h_70["f1"] * 100.0,
-            f"Heuristic (t=0.70)\n{h_70['f1']*100:.1f}% F1 | 0.0% FPR",
-            (18, -16),
-            "left",
-        ),
-        (
-            h_50["mean_ms"],
-            h_50["f1"] * 100.0,
-            f"Heuristic (t=0.50)\n{h_50['f1']*100:.1f}% F1 | 0.0% FPR",
-            (-18, 16),
-            "right",
-        ),
-        (
-            t_70["mean_ms"],
-            t_70["f1"] * 100.0,
-            f"TF-IDF (t=0.70)\n{t_70['f1']*100:.1f}% F1 | 0.0% FPR",
-            (-22, -26),
-            "right",
-        ),
-        (
-            hy_70["mean_ms"],
-            hy_70["f1"] * 100.0,
-            f"Hybrid (t=0.70)\n{hy_70['f1']*100:.1f}% F1 | 0.0% FPR",
-            (-22, 14),
-            "right",
-        ),
-        (
-            t_50["mean_ms"],
-            t_50["f1"] * 100.0,
-            f"TF-IDF (t=0.50)\n{t_50['f1']*100:.1f}% F1 | {t_50['fpr']*100:.1f}% FPR",
-            (-24, 18),
-            "right",
-        ),
-        (
-            hy_50["mean_ms"],
-            hy_50["f1"] * 100.0,
-            f"Hybrid (t=0.50)\n{hy_50['f1']*100:.1f}% F1 | {hy_50['fpr']*100:.1f}% FPR",
-            (18, 16),
-            "left",
-        ),
-        (
-            e2e_kw["mean_ms"],
-            e2e_kw["f1"] * 100.0,
-            f"E2E Keyword + Presidio\n0.0% F1 | {e2e_kw['mean_ms']:.1f} ms",
-            (-18, 18),
-            "right",
-        ),
-        (
-            e2e_h["mean_ms"],
-            e2e_h["f1"] * 100.0,
-            f"E2E Heuristic + Presidio\n{e2e_h['f1']*100:.1f}% F1 | {e2e_h['mean_ms']:.1f} ms",
-            (-18, -22),
-            "right",
-        ),
-        (
-            e2e_hy["mean_ms"],
-            e2e_hy["f1"] * 100.0,
-            f"E2E Hybrid + Presidio\n{e2e_hy['f1']*100:.1f}% F1 | {e2e_hy['mean_ms']:.1f} ms",
-            (-18, -26),
-            "right",
-        ),
+        (kw_def, f"Keyword Baseline (t={kw_thresholds})\n{_pct(kw_def['f1'])} F1 | {kw_def['mean_ms']:.3f} ms", (22, 16), "left"),
+        (h_70, stats("Heuristic (t=0.70)", h_70), (18, -16), "left"),
+        (h_50, stats("Heuristic (t=0.50)", h_50), (-18, 16), "right"),
+        (t_70, stats("TF-IDF (t=0.70)", t_70), (-26, -30), "right"),
+        (t_50, stats("TF-IDF (t=0.50)", t_50), (-34, 14), "right"),
+        (e2e_kw, f"E2E Keyword + Presidio\n{_pct(e2e_kw['f1'])} F1 | {e2e_kw['mean_ms']:.1f} ms", (-18, 18), "right"),
+        (e2e_h, f"E2E Heuristic + Presidio\n{_pct(e2e_h['f1'])} F1 | {e2e_h['mean_ms']:.1f} ms", (18, -22), "left"),
     ]
+    # Hybrid rows at 0.70, 0.50 and the shipped default (t_ rows share nearby points, so offsets differ).
+    hybrid_offsets = {0.70: ((26, -44), "left"), 0.50: ((-44, -30), "right")}
+    for t in sorted({0.70, 0.50, default_t}):
+        r = _find_result(results, hybrid, t)
+        offset, ha = hybrid_offsets.get(t, ((-70, 40), "right"))
+        annotations.append((r, stats(f"Hybrid (t={t:.2f}){tag(r)}", r), offset, ha))
+    e2e_hybrid_offsets = {0.50: ((22, -20), "left")}
+    for t in sorted({0.50, default_t}):
+        r = _find_result(results, e2e_hybrid, t)
+        offset, ha = e2e_hybrid_offsets.get(t, ((22, 14), "left"))
+        annotations.append(
+            (r, f"E2E Hybrid + Presidio (t={t:.2f}){tag(r)}\n{_pct(r['f1'])} F1 | {r['mean_ms']:.1f} ms", offset, ha)
+        )
 
-    for x, y, label, offset, ha in annotations:
+    for row, label, offset, ha in annotations:
+        x, y = row["mean_ms"], row["f1"] * 100.0
         ax.annotate(
             label,
             xy=(x, y),
@@ -326,9 +311,9 @@ def plot_pareto(data: dict, theme_name: str, out_path: Path) -> None:
     )
 
     legend_handles = [
-        Line2D([0], [0], marker="o", color="w", label="Standalone Detector (0.0% FPR)",
+        Line2D([0], [0], marker="o", color="w", label="Standalone detector, no false positives",
                markerfacecolor=theme["zero_fpr"], markeredgecolor=theme["bg"], markersize=8.5),
-        Line2D([0], [0], marker="o", color="w", label="Standalone Detector (1.8% FPR)",
+        Line2D([0], [0], marker="o", color="w", label="Standalone detector, at least 1 false positive",
                markerfacecolor=theme["nonzero_fpr"], markeredgecolor=theme["bg"], markersize=8.5),
         Line2D([0], [0], marker="D", color="w", label="Full Gateway E2E (+ Presidio NER)",
                markerfacecolor=theme["e2e"], markeredgecolor=theme["bg"], markersize=8),
@@ -336,7 +321,8 @@ def plot_pareto(data: dict, theme_name: str, out_path: Path) -> None:
     ]
     legend = ax.legend(
         handles=legend_handles,
-        loc="upper left",
+        loc="center",
+        bbox_to_anchor=(0.6, 0.23),  # empty region below the frontier, clear of the labels
         frameon=True,
         facecolor=theme["callout_bg"],
         edgecolor=theme["callout_edge"],
@@ -361,14 +347,19 @@ def plot_metrics_and_sweep(data: dict, theme_name: str, out_path: Path) -> None:
     _style_axes(ax_bar, theme)
     _style_axes(ax_sweep, theme)
 
-    # Left panel: Grouped bars across 6 representative detector configs
+    # Left panel: Grouped bars across representative detector configs (hybrid at the shipped default too)
+    default_t = data["config"]["threshold"]
     configs = [
         ("Keyword\n(0.70)", _find_result(results, "Keyword Baseline (`injection.py`, default)", 0.70)),
         ("Heuristic\n(0.70)", _find_result(results, "OWASP Heuristic Regex", 0.70)),
         ("Heuristic\n(0.50)", _find_result(results, "OWASP Heuristic Regex", 0.50)),
         ("TF-IDF\n(0.70)", _find_result(results, "TF-IDF + LogReg", 0.70)),
-        ("Hybrid\n(0.70)", _find_result(results, "Hybrid: Heuristic + TF-IDF", 0.70)),
-        ("Hybrid\n(0.50)", _find_result(results, "Hybrid: Heuristic + TF-IDF", 0.50)),
+    ] + [
+        (
+            f"Hybrid\n({t:.2f})" + ("\ndefault" if t == default_t else ""),
+            _find_result(results, "Hybrid: Heuristic + TF-IDF", t),
+        )
+        for t in sorted({0.70, 0.50, default_t}, reverse=True)
     ]
     labels = [c[0] for c in configs]
     metrics_series = [
@@ -421,14 +412,25 @@ def plot_metrics_and_sweep(data: dict, theme_name: str, out_path: Path) -> None:
     ax_sweep.plot(ts, [p["f1"] for p in curve], marker="^", markersize=4.0, linewidth=2.2, color=theme["f1"], label="F1 Score")
     ax_sweep.plot(ts, [p["fpr"] for p in curve], marker="x", markersize=4.0, linewidth=1.8, linestyle="--", color=theme["fpr"], label="False Positive Rate")
 
-    for t_mark, tag, x_off, ha in [
-        (0.50, "Balanced (t=0.50)\nF1 88.1%, FPR 1.8%", -0.02, "right"),
-        (0.70, "Zero-FPR (t=0.70)\nF1 75.0%, FPR 0.0%", 0.015, "left"),
-    ]:
-        ax_sweep.axvline(t_mark, color=theme["muted"], linestyle=":", linewidth=1.3, zorder=2)
+    # Text anchor per marked threshold: (x offset, alignment, y). The shipped default gets its own slot.
+    label_slots = {0.50: (-0.015, "right", 42.0), 0.70: (0.015, "left", 12.0), "default": (-0.015, "right", 62.0)}
+    for t_mark in sorted({0.50, 0.70, default_t}):
+        point = compute_threshold_curve(per_example, "hybrid", [t_mark])[0]
+        is_default = abs(t_mark - default_t) < 1e-9
+        tag = (
+            f"Default (t={t_mark:.2f}, CV-selected on train)" if is_default else f"t={t_mark:.2f}"
+        ) + f"\nF1 {point['f1']:.1f}%, FPR {point['fpr']:.1f}%"
+        x_off, ha, y_text = label_slots["default" if is_default else t_mark]
+        ax_sweep.axvline(
+            t_mark,
+            color=theme["f1"] if is_default else theme["muted"],
+            linestyle="-" if is_default else ":",
+            linewidth=1.6 if is_default else 1.3,
+            zorder=2,
+        )
         ax_sweep.text(
             t_mark + x_off,
-            18.0 if t_mark == 0.50 else 19.0,
+            y_text,
             tag,
             ha=ha,
             va="center",
@@ -808,12 +810,8 @@ DASHBOARD_TEMPLATE = r"""<!DOCTYPE html>
         <input id="threshold-slider" type="range" min="0.05" max="0.95" step="0.01" value="0.50" />
         <div class="threshold-readout" id="threshold-readout">0.50</div>
       </div>
-      <div class="controls-row">
+      <div class="controls-row" id="preset-buttons">
         <span style="font-size:0.82rem;color:var(--muted);">Presets:</span>
-        <button class="btn preset-btn" data-t="0.15" type="button">0.15</button>
-        <button class="btn preset-btn" data-t="0.30" type="button">0.30</button>
-        <button class="btn preset-btn" data-t="0.50" type="button">0.50 (Balanced)</button>
-        <button class="btn preset-btn" data-t="0.70" type="button">0.70 (Zero-FPR)</button>
       </div>
 
       <div class="live-metrics" id="live-metrics"></div>
@@ -849,20 +847,20 @@ DASHBOARD_TEMPLATE = r"""<!DOCTYPE html>
       <div class="tooltip" id="pareto-tooltip"></div>
     </div>
     <div class="legend-row">
-      <span><span class="dot" style="background:var(--green)"></span>Standalone (0.0% FPR)</span>
-      <span><span class="dot" style="background:var(--amber)"></span>Standalone (&gt;0.0% FPR)</span>
+      <span><span class="dot" style="background:var(--green)"></span>Standalone (no false positives)</span>
+      <span><span class="dot" style="background:var(--amber)"></span>Standalone (at least 1 false positive)</span>
       <span><span class="dot" style="background:var(--accent)"></span>Full Gateway E2E (+ Presidio NER)</span>
     </div>
   </section>
 
   <section class="card">
-    <h2 class="section-title">Held-Out Test Prompt Explorer (n = 116)</h2>
+    <h2 class="section-title" id="explorer-title">Held-Out Test Prompt Explorer</h2>
     <div class="filter-bar">
       <input class="search-input" id="search-input" type="search" placeholder="Search prompt text or ID..." />
       <select id="label-filter">
         <option value="all">Ground Truth: All</option>
-        <option value="1">Injection (60)</option>
-        <option value="0">Benign (56)</option>
+        <option value="1">Injection</option>
+        <option value="0">Benign</option>
       </select>
       <select id="outcome-filter">
         <option value="all">Outcome: All</option>
@@ -908,9 +906,10 @@ DASHBOARD_TEMPLATE = r"""<!DOCTYPE html>
     renderAll();
   });
 
+  const T = DATA.config.threshold;  // shipped default, chosen by CV on the train split
   const state = {
     detector: "hybrid",
-    threshold: 0.50,
+    threshold: T,
     outcomeFilter: "all",
     labelFilter: "all",
     search: "",
@@ -926,16 +925,21 @@ DASHBOARD_TEMPLATE = r"""<!DOCTYPE html>
   function findResult(prefix, threshold) {
     return DATA.results.find(r => r.name.startsWith(prefix) && Math.abs(r.threshold - threshold) < 1e-6);
   }
-  const bestHybrid = findResult("Hybrid: Heuristic + TF-IDF", 0.50);
-  const zeroFprHybrid = findResult("Hybrid: Heuristic + TF-IDF", 0.70);
-  const e2eHybrid = findResult("Full Gateway E2E (Hybrid", 0.50);
+  const pct = x => `${(x * 100).toFixed(1)}%`;
+  const defaultHybrid = findResult("Hybrid: Heuristic + TF-IDF", T);
+  const hybrid70 = findResult("Hybrid: Heuristic + TF-IDF", 0.70);
+  const e2eDefault = findResult("Full Gateway E2E (Hybrid", T);
+
+  document.getElementById("explorer-title").textContent = `Held-Out Test Prompt Explorer (n = ${ds.num_examples})`;
+  document.querySelector('#label-filter option[value="1"]').textContent = `Injection (${ds.injections})`;
+  document.querySelector('#label-filter option[value="0"]').textContent = `Benign (${ds.benign})`;
 
   const kpis = [
     { label: "Held-Out Test Set", value: `${ds.num_examples}`, sub: `${ds.injections} injections / ${ds.benign} benign` },
-    { label: "Best F1 (Hybrid @ 0.50)", value: `${(bestHybrid.f1 * 100).toFixed(1)}%`, sub: `Prec ${(bestHybrid.precision * 100).toFixed(1)}% | Rec ${(bestHybrid.recall * 100).toFixed(1)}%` },
-    { label: "Zero-FPR Recall (@ 0.70)", value: `${(zeroFprHybrid.recall * 100).toFixed(1)}%`, sub: `F1 ${(zeroFprHybrid.f1 * 100).toFixed(1)}% | 0/56 false positives` },
-    { label: "Hybrid Mean Latency", value: `${bestHybrid.mean_ms.toFixed(2)} ms`, sub: `p95: ${bestHybrid.p95_ms.toFixed(2)} ms` },
-    { label: "Full E2E Latency", value: `${e2eHybrid.mean_ms.toFixed(2)} ms`, sub: `p95: ${e2eHybrid.p95_ms.toFixed(2)} ms (incl. Presidio)` }
+    { label: `Shipped Default (${DATA.config.detector_mode} @ ${T.toFixed(2)})`, value: `F1 ${pct(defaultHybrid.f1)}`, sub: `Prec ${pct(defaultHybrid.precision)} | Rec ${pct(defaultHybrid.recall)} | FPR ${pct(defaultHybrid.fpr)}` },
+    { label: "Hybrid @ 0.70", value: `Recall ${pct(hybrid70.recall)}`, sub: `F1 ${pct(hybrid70.f1)} | ${hybrid70.fp}/${ds.benign} false positives` },
+    { label: "Default Mean Latency", value: `${defaultHybrid.mean_ms.toFixed(2)} ms`, sub: `p95: ${defaultHybrid.p95_ms.toFixed(2)} ms` },
+    { label: "Full E2E Latency (default)", value: `${e2eDefault.mean_ms.toFixed(2)} ms`, sub: `p95: ${e2eDefault.p95_ms.toFixed(2)} ms (incl. Presidio)` }
   ];
   document.getElementById("kpi-grid").innerHTML = kpis.map(k => `
     <div class="card">
@@ -1174,16 +1178,24 @@ DASHBOARD_TEMPLATE = r"""<!DOCTYPE html>
   });
 
   const slider = document.getElementById("threshold-slider");
+  slider.value = String(state.threshold);
   slider.addEventListener("input", () => {
     state.threshold = Number(slider.value);
     renderSimulator();
   });
-  document.querySelectorAll(".preset-btn").forEach(btn => {
+  const presets = [...new Set([0.15, 0.30, 0.50, T, 0.70])].sort((a, b) => a - b);
+  const presetBar = document.getElementById("preset-buttons");
+  presets.forEach(t => {
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "btn preset-btn";
+    btn.textContent = t === T ? `${t.toFixed(2)} (shipped default)` : t.toFixed(2);
     btn.addEventListener("click", () => {
-      state.threshold = Number(btn.dataset.t);
-      slider.value = String(state.threshold);
+      state.threshold = t;
+      slider.value = String(t);
       renderSimulator();
     });
+    presetBar.appendChild(btn);
   });
 
   document.getElementById("search-input").addEventListener("input", e => {
