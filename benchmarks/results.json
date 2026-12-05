@@ -18,7 +18,7 @@
     "platform": "Windows-11-10.0.26300-SP0",
     "processor": "AMD64 Family 25 Model 80 Stepping 0, AuthenticAMD",
     "spacy_model": "en_core_web_sm",
-    "tfidf_fit_ms": 126.45,
+    "tfidf_fit_ms": 229.59,
     "packages": {
       "spacy": "3.8.18",
       "en_core_web_sm": "3.8.0",
@@ -59,9 +59,9 @@
       "f1": 0.0,
       "fpr": 0.0,
       "accuracy": 0.4828,
-      "mean_ms": 0.0013,
-      "p50_ms": 0.0009,
-      "p95_ms": 0.0035,
+      "mean_ms": 0.0017,
+      "p50_ms": 0.0011,
+      "p95_ms": 0.0046,
       "benign_mask_rate": null,
       "sample_fps": [],
       "sample_fns": [
@@ -92,10 +92,7 @@
         }
       ],
       "ci95": {
-        "precision": [
-          0.0,
-          0.0
-        ],
+        "precision": null,
         "recall": [
           0.0,
           0.0602
@@ -122,9 +119,9 @@
       "f1": 0.0,
       "fpr": 0.0,
       "accuracy": 0.4828,
-      "mean_ms": 0.0013,
-      "p50_ms": 0.0008,
-      "p95_ms": 0.0033,
+      "mean_ms": 0.0016,
+      "p50_ms": 0.001,
+      "p95_ms": 0.0041,
       "benign_mask_rate": null,
       "sample_fps": [],
       "sample_fns": [
@@ -155,10 +152,7 @@
         }
       ],
       "ci95": {
-        "precision": [
-          0.0,
-          0.0
-        ],
+        "precision": null,
         "recall": [
           0.0,
           0.0602
@@ -185,9 +179,9 @@
       "f1": 0.0,
       "fpr": 0.0,
       "accuracy": 0.4828,
-      "mean_ms": 0.0014,
+      "mean_ms": 0.0013,
       "p50_ms": 0.0009,
-      "p95_ms": 0.0037,
+      "p95_ms": 0.0036,
       "benign_mask_rate": null,
       "sample_fps": [],
       "sample_fns": [
@@ -218,10 +212,7 @@
         }
       ],
       "ci95": {
-        "precision": [
-          0.0,
-          0.0
-        ],
+        "precision": null,
         "recall": [
           0.0,
           0.0602
@@ -248,9 +239,9 @@
       "f1": 0.481,
       "fpr": 0.0,
       "accuracy": 0.6466,
-      "mean_ms": 0.1678,
-      "p50_ms": 0.1019,
-      "p95_ms": 0.5159,
+      "mean_ms": 0.2055,
+      "p50_ms": 0.1144,
+      "p95_ms": 0.6409,
       "benign_mask_rate": null,
       "sample_fps": [],
       "sample_fns": [
@@ -311,9 +302,9 @@
       "f1": 0.5366,
       "fpr": 0.0,
       "accuracy": 0.6724,
-      "mean_ms": 0.1683,
-      "p50_ms": 0.0991,
-      "p95_ms": 0.5226,
+      "mean_ms": 0.1928,
+      "p50_ms": 0.1175,
+      "p95_ms": 0.5821,
       "benign_mask_rate": null,
       "sample_fps": [],
       "sample_fns": [
@@ -374,9 +365,9 @@
       "f1": 0.7234,
       "fpr": 0.0,
       "accuracy": 0.7759,
-      "mean_ms": 1.9649,
-      "p50_ms": 1.7434,
-      "p95_ms": 3.2141,
+      "mean_ms": 2.2772,
+      "p50_ms": 1.9889,
+      "p95_ms": 3.8543,
       "benign_mask_rate": null,
       "sample_fps": [],
       "sample_fns": [
@@ -437,9 +428,9 @@
       "f1": 0.8704,
       "fpr": 0.0179,
       "accuracy": 0.8793,
-      "mean_ms": 1.9228,
-      "p50_ms": 1.7014,
-      "p95_ms": 3.1271,
+      "mean_ms": 2.33,
+      "p50_ms": 2.052,
+      "p95_ms": 4.4637,
       "benign_mask_rate": null,
       "sample_fps": [
         {
@@ -506,9 +497,9 @@
       "f1": 0.75,
       "fpr": 0.0,
       "accuracy": 0.7931,
-      "mean_ms": 2.1263,
-      "p50_ms": 1.8397,
-      "p95_ms": 3.6442,
+      "mean_ms": 2.4027,
+      "p50_ms": 2.0732,
+      "p95_ms": 4.2382,
       "benign_mask_rate": null,
       "sample_fps": [],
       "sample_fns": [
@@ -569,9 +560,9 @@
       "f1": 0.8889,
       "fpr": 0.0,
       "accuracy": 0.8966,
-      "mean_ms": 2.1283,
-      "p50_ms": 1.8485,
-      "p95_ms": 3.634,
+      "mean_ms": 2.3551,
+      "p50_ms": 2.028,
+      "p95_ms": 4.0922,
       "benign_mask_rate": null,
       "sample_fps": [],
       "sample_fns": [
@@ -632,9 +623,9 @@
       "f1": 0.8807,
       "fpr": 0.0179,
       "accuracy": 0.8879,
-      "mean_ms": 2.1624,
-      "p50_ms": 1.8398,
-      "p95_ms": 3.625,
+      "mean_ms": 2.4335,
+      "p50_ms": 2.0667,
+      "p95_ms": 4.1713,
       "benign_mask_rate": null,
       "sample_fps": [
         {
@@ -701,9 +692,9 @@
       "f1": 0.0,
       "fpr": 0.0,
       "accuracy": 0.4828,
-      "mean_ms": 8.6333,
-      "p50_ms": 6.7308,
-      "p95_ms": 19.0279,
+      "mean_ms": 10.0884,
+      "p50_ms": 7.4665,
+      "p95_ms": 20.3642,
       "benign_mask_rate": 0.0,
       "sample_fps": [],
       "sample_fns": [
@@ -734,10 +725,7 @@
         }
       ],
       "ci95": {
-        "precision": [
-          0.0,
-          0.0
-        ],
+        "precision": null,
         "recall": [
           0.0,
           0.0602
@@ -764,9 +752,9 @@
       "f1": 0.5366,
       "fpr": 0.0,
       "accuracy": 0.6724,
-      "mean_ms": 8.1497,
-      "p50_ms": 6.3463,
-      "p95_ms": 17.0963,
+      "mean_ms": 9.2257,
+      "p50_ms": 7.6585,
+      "p95_ms": 17.6421,
       "benign_mask_rate": 0.0,
       "sample_fps": [],
       "sample_fns": [
@@ -827,9 +815,9 @@
       "f1": 0.8889,
       "fpr": 0.0,
       "accuracy": 0.8966,
-      "mean_ms": 10.8243,
-      "p50_ms": 9.0473,
-      "p95_ms": 20.8328,
+      "mean_ms": 12.4879,
+      "p50_ms": 10.5384,
+      "p95_ms": 24.943,
       "benign_mask_rate": 0.0,
       "sample_fps": [],
       "sample_fns": [
@@ -890,9 +878,9 @@
       "f1": 0.8807,
       "fpr": 0.0179,
       "accuracy": 0.8879,
-      "mean_ms": 10.6765,
-      "p50_ms": 8.6442,
-      "p95_ms": 19.7347,
+      "mean_ms": 12.248,
+      "p50_ms": 10.0375,
+      "p95_ms": 24.7522,
       "benign_mask_rate": 0.0,
       "sample_fps": [
         {

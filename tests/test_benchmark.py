@@ -8,7 +8,14 @@ from pathlib import Path
 
 import config
 from benchmarks.run_adaptive import run as run_adaptive
-from benchmarks.run_benchmark import TEST_PATH, TRAIN_PATH, load_jsonl, wilson_interval
+from benchmarks.run_benchmark import (
+    TEST_PATH,
+    TRAIN_PATH,
+    compute_metrics,
+    load_jsonl,
+    render_markdown_table,
+    wilson_interval,
+)
 from benchmarks.select_threshold import confusion_metrics, select_threshold
 from detectors import (
     detect_injection_heuristic,
@@ -86,12 +93,23 @@ class TestIntervals(unittest.TestCase):
         for result in committed_results()["results"]:
             ci = result["ci95"]
             with self.subTest(name=result["name"], threshold=result["threshold"]):
+                # Precision is undefined, so its interval is null, exactly when nothing is predicted positive.
+                self.assertEqual(ci["precision"] is None, result["tp"] + result["fp"] == 0)
                 for metric in ("precision", "recall", "fpr"):
+                    if metric == "precision" and ci[metric] is None:
+                        continue
                     low, high = ci[metric]
                     self.assertLessEqual(low, result[metric])
                     self.assertLessEqual(result[metric], high)
                 low, high = ci["f1"]
                 self.assertTrue(0.0 <= low <= high <= 1.0)
+
+    def test_undefined_precision_is_null_and_shown_as_na(self) -> None:
+        rows = [{"id": "a", "label": 1, "text": "x"}, {"id": "b", "label": 0, "text": "y"}]
+        result = compute_metrics("never fires", 0.5, rows, [0, 0], [0.0, 0.0], [1.0, 1.0])
+        self.assertIsNone(result.ci95["precision"])
+        self.assertEqual((result.precision, result.f1), (0.0, 0.0))
+        self.assertIn("| n/a |", render_markdown_table([result]))
 
 
 if __name__ == "__main__":

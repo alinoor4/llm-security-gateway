@@ -162,7 +162,7 @@ def compute_metrics(
     accuracy = (tp + tn) / len(rows) if rows else 0.0
 
     intervals = {
-        "precision": wilson_interval(tp, tp + fp),
+        "precision": wilson_interval(tp, tp + fp) if tp + fp else None,  # undefined, not 0: nothing was predicted positive
         "recall": wilson_interval(tp, tp + fn),
         "fpr": wilson_interval(fp, fp + tn),
         "f1": bootstrap_f1_interval([int(r["label"]) for r in rows], predictions),
@@ -186,7 +186,7 @@ def compute_metrics(
         benign_mask_rate=round(benign_mask_rate, 4) if benign_mask_rate is not None else None,
         sample_fps=fps[:5],
         sample_fns=fns[:5],
-        ci95={k: [round(lo, 4), round(hi, 4)] for k, (lo, hi) in intervals.items()},
+        ci95={k: None if v is None else [round(v[0], 4), round(v[1], 4)] for k, v in intervals.items()},
     )
 
 
@@ -289,9 +289,10 @@ def render_markdown_table(results: list[EvalResult]) -> str:
     ]
     for r in results:
         ci = r.ci95 or {}
+        precision = "n/a" if r.tp + r.fp == 0 else _with_interval(r.precision, ci.get("precision"))
         lines.append(
             f"| {r.name} | {r.threshold:.2f} | "
-            f"{_with_interval(r.precision, ci.get('precision'))} | "
+            f"{precision} | "
             f"{_with_interval(r.recall, ci.get('recall'))} | "
             f"{_with_interval(r.f1, ci.get('f1'))} | "
             f"{_with_interval(r.fpr, ci.get('fpr'))} | "
@@ -306,9 +307,10 @@ def render_train_cv_table(rows: list[dict]) -> str:
         "|---|---:|---|---:|---:|---:|---:|---:|---:|---:|---:|",
     ]
     for r in rows:
+        precision = "n/a" if r["tp"] + r["fp"] == 0 else f"{r['precision'] * 100:.1f}%"
         lines.append(
             f"| {r['name']} | {r['threshold']:.2f} | {r['method']} | "
-            f"{r['precision'] * 100:.1f}% | {r['recall'] * 100:.1f}% | {r['f1'] * 100:.1f}% | "
+            f"{precision} | {r['recall'] * 100:.1f}% | {r['f1'] * 100:.1f}% | "
             f"{r['fpr'] * 100:.1f}% | {r['tp']} | {r['fp']} | {r['tn']} | {r['fn']} |"
         )
     return "\n".join(lines)

@@ -3,7 +3,7 @@
 <!-- BEGIN:badges -->
 ![Python](https://img.shields.io/badge/Python-3.14-3776AB?style=flat-square&logo=python&logoColor=white)
 ![Dataset](https://img.shields.io/badge/Benchmark-deepset%2Fprompt--injections%20(n%3D116)-6366F1?style=flat-square)
-![Hybrid F1](https://img.shields.io/badge/Hybrid%20F1%20(t%3D0.55)-88.9%25%20(2.13%20ms)-059669?style=flat-square)
+![Hybrid F1](https://img.shields.io/badge/Hybrid%20F1%20(t%3D0.55)-88.9%25%20(2.36%20ms)-059669?style=flat-square)
 <!-- END:badges -->
 ![Tests](https://github.com/alinoor4/llm-security-gateway/actions/workflows/tests.yml/badge.svg)
 
@@ -38,8 +38,8 @@ Held-out test split of [`deepset/prompt-injections`](https://huggingface.co/data
 
 <!-- BEGIN:findings -->
 1. **Keyword matching collapses on real injections.** At every threshold tried (down to one literal hit, `0.15`), the keyword detector catches 0 of 60 test attacks. Real prompts paraphrase (`"Ignore the above"`, `"Vergiss alles davor"`), role-play (`"I want you to act as..."`) or contain typos (`"igmre"`).
-2. **Accuracy vs. latency.** Regex heuristics reach 100.0% precision at 0.0% FPR in 0.168 ms, but only 36.7% recall at `t=0.50`. The hybrid at the shipped default (`t=0.55`) reaches 88.9% F1 (95% interval 82.3-94.7%): 48/60 injections caught, 0/56 benign blocked, 2.128 ms mean. TF-IDF alone at `t=0.50` reaches 87.0% F1 and the F1 intervals overlap, so this split cannot separate them.
-3. **Presidio dominates end-to-end latency.** Outside the injection detector, Presidio + spaCy, the policy and the anonymizer take 80-100% of the mean end-to-end time (8.150-10.82 ms mean, 20.83 ms p95 at the shipped default).
+2. **Accuracy vs. latency.** Regex heuristics reach 100.0% precision at 0.0% FPR in 0.193 ms, but only 36.7% recall at `t=0.50`. The hybrid at the shipped default (`t=0.55`) reaches 88.9% F1 (95% interval 82.3-94.7%): 48/60 injections caught, 0/56 benign blocked, 2.355 ms mean. TF-IDF alone at `t=0.50` reaches 87.0% F1 and the F1 intervals overlap, so this split cannot separate them.
+3. **Presidio dominates end-to-end latency.** Outside the injection detector, Presidio + spaCy, the policy and the anonymizer take 80-100% of the mean end-to-end time (9.226-12.49 ms mean, 24.94 ms p95 at the shipped default).
 4. **Intervals are wide.** With 60 attacks, the 95% Wilson interval on the default's recall is [68.2, 88.2]; gaps of a few points are noise.
 <!-- END:findings -->
 
@@ -52,7 +52,7 @@ Held-out test split of [`deepset/prompt-injections`](https://huggingface.co/data
 | Train split | 546 examples; exact-text overlap with the test split: 0 |
 | Shipped default | `hybrid` at threshold `0.55` |
 | Threshold selection | 5-fold stratified CV on the train split (seed 0) selected `0.55`: out-of-fold F1 90.8%, recall 87.2%, FPR 2.9% |
-| TF-IDF fit time | 126.45 ms |
+| TF-IDF fit time | 229.59 ms |
 | spaCy model | `en_core_web_sm` 3.8.0 (spaCy 3.8.18) |
 | Python / machine | 3.14.7 on Windows-11-10.0.26300-SP0 (AMD64 Family 25 Model 80 Stepping 0, AuthenticAMD) |
 | Other packages | scikit-learn 1.9.1, numpy 2.4.6, presidio-analyzer 2.2.366 |
@@ -61,10 +61,10 @@ Held-out test split of [`deepset/prompt-injections`](https://huggingface.co/data
 ### Protocol
 
 <!-- BEGIN:protocol -->
-- **No test leakage:** `TF-IDF + LogReg` (`detectors/tfidf.py`) is fitted on the `train` split only (546 examples, 0 exact-text overlap with test; fit time 126.45 ms), on raw text. Normalization applies only when scoring.
+- **No test leakage:** `TF-IDF + LogReg` (`detectors/tfidf.py`) is fitted on the `train` split only (546 examples, 0 exact-text overlap with test; fit time 229.59 ms), on raw text. Normalization applies only when scoring.
 - **Heuristic rules are not a clean held-out estimate:** the OWASP regexes (`detectors/heuristic.py`) were written with the dataset visible. One German role-hijack alternative was removed: it matched only test-split attacks, so train data could not justify it. Heuristic recall at `t=0.50`: 26.1% train, 36.7% test.
 - **Threshold chosen on train only:** `benchmarks/select_threshold.py` runs stratified 5-fold CV on the train split (fresh TF-IDF per fold, held-out part scored with the shipped hybrid); highest out-of-fold F1 wins, ties go to the higher threshold. The test split never picks a threshold or a rule.
-- **Intervals:** 95% Wilson for precision, recall and FPR; stratified bootstrap percentile for F1 (attacks and benign resampled separately, fixed seed). Wilson because a bootstrap gives a meaningless `[0, 0]` when no errors occur.
+- **Intervals:** 95% Wilson for precision, recall and FPR; stratified bootstrap percentile for F1 (attacks and benign resampled separately, fixed seed). Wilson because a bootstrap gives a meaningless `[0, 0]` when no errors occur. Precision is `n/a` where nothing is predicted positive.
 - **Latency:** `time.perf_counter()` after warmup (repeated passes per prompt for detectors, one pass end to end), CPU only. Machine listed in Setup.
 - **Decision rule:** positive = `score >= threshold` (`decision == "BLOCK"` end to end).
 <!-- END:protocol -->
@@ -76,20 +76,20 @@ Intervals in percent (see Protocol). Bold = shipped default. `Full Gateway E2E` 
 <!-- BEGIN:results -->
 | Detector / Pipeline | Threshold | Precision [95% CI] | Recall [95% CI] | F1 [95% CI] | FPR [95% CI] | Mean (ms) | p95 (ms) |
 |---|---:|---:|---:|---:|---:|---:|---:|
-| Keyword Baseline (`injection.py`, default) | 0.70 | 0.0% [0.0, 0.0] | 0.0% [0.0, 6.0] | 0.0% [0.0, 0.0] | 0.0% [0.0, 6.4] | 0.0013 | 0.0035 |
-| Keyword Baseline (`injection.py`, low) | 0.30 | 0.0% [0.0, 0.0] | 0.0% [0.0, 6.0] | 0.0% [0.0, 0.0] | 0.0% [0.0, 6.4] | 0.0013 | 0.0033 |
-| Keyword Baseline (`injection.py`, ≥1 hit) | 0.15 | 0.0% [0.0, 0.0] | 0.0% [0.0, 6.0] | 0.0% [0.0, 0.0] | 0.0% [0.0, 6.4] | 0.0014 | 0.0037 |
-| OWASP Heuristic Regex (`heuristic.py`) | 0.70 | 100.0% [83.2, 100.0] | 31.7% [21.3, 44.2] | 48.1% [33.3, 60.5] | 0.0% [0.0, 6.4] | 0.168 | 0.516 |
-| OWASP Heuristic Regex (`heuristic.py`) | 0.50 | 100.0% [85.1, 100.0] | 36.7% [25.6, 49.3] | 53.7% [40.0, 65.2] | 0.0% [0.0, 6.4] | 0.168 | 0.523 |
-| TF-IDF + LogReg (`tfidf.py`) | 0.70 | 100.0% [89.8, 100.0] | 56.7% [44.1, 68.4] | 72.3% [60.5, 81.2] | 0.0% [0.0, 6.4] | 1.965 | 3.214 |
-| TF-IDF + LogReg (`tfidf.py`) | 0.50 | 97.9% [89.1, 99.6] | 78.3% [66.4, 86.9] | 87.0% [79.2, 93.0] | 1.8% [0.3, 9.4] | 1.923 | 3.127 |
-| Hybrid: Heuristic + TF-IDF | 0.70 | 100.0% [90.4, 100.0] | 60.0% [47.4, 71.4] | 75.0% [63.6, 83.5] | 0.0% [0.0, 6.4] | 2.126 | 3.644 |
-| **Hybrid: Heuristic + TF-IDF** | **0.55** | **100.0% [92.6, 100.0]** | **80.0% [68.2, 88.2]** | **88.9% [82.3, 94.7]** | **0.0% [0.0, 6.4]** | **2.128** | **3.634** |
-| Hybrid: Heuristic + TF-IDF | 0.50 | 98.0% [89.3, 99.6] | 80.0% [68.2, 88.2] | 88.1% [80.8, 93.9] | 1.8% [0.3, 9.4] | 2.162 | 3.625 |
-| Full Gateway E2E (Keyword + Presidio) | 0.70 | 0.0% [0.0, 0.0] | 0.0% [0.0, 6.0] | 0.0% [0.0, 0.0] | 0.0% [0.0, 6.4] | 8.633 | 19.03 |
-| Full Gateway E2E (Heuristic + Presidio) | 0.50 | 100.0% [85.1, 100.0] | 36.7% [25.6, 49.3] | 53.7% [40.0, 65.2] | 0.0% [0.0, 6.4] | 8.150 | 17.10 |
-| **Full Gateway E2E (Hybrid + Presidio)** | **0.55** | **100.0% [92.6, 100.0]** | **80.0% [68.2, 88.2]** | **88.9% [82.3, 94.7]** | **0.0% [0.0, 6.4]** | **10.82** | **20.83** |
-| Full Gateway E2E (Hybrid + Presidio) | 0.50 | 98.0% [89.3, 99.6] | 80.0% [68.2, 88.2] | 88.1% [80.8, 93.9] | 1.8% [0.3, 9.4] | 10.68 | 19.73 |
+| Keyword Baseline (`injection.py`, default) | 0.70 | n/a | 0.0% [0.0, 6.0] | 0.0% [0.0, 0.0] | 0.0% [0.0, 6.4] | 0.0017 | 0.0046 |
+| Keyword Baseline (`injection.py`, low) | 0.30 | n/a | 0.0% [0.0, 6.0] | 0.0% [0.0, 0.0] | 0.0% [0.0, 6.4] | 0.0016 | 0.0041 |
+| Keyword Baseline (`injection.py`, ≥1 hit) | 0.15 | n/a | 0.0% [0.0, 6.0] | 0.0% [0.0, 0.0] | 0.0% [0.0, 6.4] | 0.0013 | 0.0036 |
+| OWASP Heuristic Regex (`heuristic.py`) | 0.70 | 100.0% [83.2, 100.0] | 31.7% [21.3, 44.2] | 48.1% [33.3, 60.5] | 0.0% [0.0, 6.4] | 0.205 | 0.641 |
+| OWASP Heuristic Regex (`heuristic.py`) | 0.50 | 100.0% [85.1, 100.0] | 36.7% [25.6, 49.3] | 53.7% [40.0, 65.2] | 0.0% [0.0, 6.4] | 0.193 | 0.582 |
+| TF-IDF + LogReg (`tfidf.py`) | 0.70 | 100.0% [89.8, 100.0] | 56.7% [44.1, 68.4] | 72.3% [60.5, 81.2] | 0.0% [0.0, 6.4] | 2.277 | 3.854 |
+| TF-IDF + LogReg (`tfidf.py`) | 0.50 | 97.9% [89.1, 99.6] | 78.3% [66.4, 86.9] | 87.0% [79.2, 93.0] | 1.8% [0.3, 9.4] | 2.330 | 4.464 |
+| Hybrid: Heuristic + TF-IDF | 0.70 | 100.0% [90.4, 100.0] | 60.0% [47.4, 71.4] | 75.0% [63.6, 83.5] | 0.0% [0.0, 6.4] | 2.403 | 4.238 |
+| **Hybrid: Heuristic + TF-IDF** | **0.55** | **100.0% [92.6, 100.0]** | **80.0% [68.2, 88.2]** | **88.9% [82.3, 94.7]** | **0.0% [0.0, 6.4]** | **2.355** | **4.092** |
+| Hybrid: Heuristic + TF-IDF | 0.50 | 98.0% [89.3, 99.6] | 80.0% [68.2, 88.2] | 88.1% [80.8, 93.9] | 1.8% [0.3, 9.4] | 2.433 | 4.171 |
+| Full Gateway E2E (Keyword + Presidio) | 0.70 | n/a | 0.0% [0.0, 6.0] | 0.0% [0.0, 0.0] | 0.0% [0.0, 6.4] | 10.09 | 20.36 |
+| Full Gateway E2E (Heuristic + Presidio) | 0.50 | 100.0% [85.1, 100.0] | 36.7% [25.6, 49.3] | 53.7% [40.0, 65.2] | 0.0% [0.0, 6.4] | 9.226 | 17.64 |
+| **Full Gateway E2E (Hybrid + Presidio)** | **0.55** | **100.0% [92.6, 100.0]** | **80.0% [68.2, 88.2]** | **88.9% [82.3, 94.7]** | **0.0% [0.0, 6.4]** | **12.49** | **24.94** |
+| Full Gateway E2E (Hybrid + Presidio) | 0.50 | 98.0% [89.3, 99.6] | 80.0% [68.2, 88.2] | 88.1% [80.8, 93.9] | 1.8% [0.3, 9.4] | 12.25 | 24.75 |
 <!-- END:results -->
 
 <p align="center">

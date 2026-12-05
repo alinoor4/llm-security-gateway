@@ -925,7 +925,7 @@ DASHBOARD_TEMPLATE = r"""<!DOCTYPE html>
   function findResult(prefix, threshold) {
     return DATA.results.find(r => r.name.startsWith(prefix) && Math.abs(r.threshold - threshold) < 1e-6);
   }
-  const pct = x => `${(x * 100).toFixed(1)}%`;
+  const pct = x => x === null ? "n/a" : `${(x * 100).toFixed(1)}%`;
   const defaultHybrid = findResult("Hybrid: Heuristic + TF-IDF", T);
   const hybrid70 = findResult("Hybrid: Heuristic + TF-IDF", 0.70);
   const e2eDefault = findResult("Full Gateway E2E (Hybrid", T);
@@ -961,9 +961,9 @@ DASHBOARD_TEMPLATE = r"""<!DOCTYPE html>
       else { fn++; outcome = "FN"; }
       return { ...row, score, outcome };
     });
-    const precision = (tp + fp) ? tp / (tp + fp) : 0;
+    const precision = (tp + fp) ? tp / (tp + fp) : null;  // undefined when nothing is predicted positive
     const recall = (tp + fn) ? tp / (tp + fn) : 0;
-    const f1 = (precision + recall) ? (2 * precision * recall) / (precision + recall) : 0;
+    const f1 = (2 * tp + fp + fn) ? (2 * tp) / (2 * tp + fp + fn) : 0;
     const fpr = (fp + tn) ? fp / (fp + tn) : 0;
     const accuracy = rows.length ? (tp + tn) / rows.length : 0;
     return { tp, fp, tn, fn, precision, recall, f1, fpr, accuracy, rows };
@@ -977,7 +977,7 @@ DASHBOARD_TEMPLATE = r"""<!DOCTYPE html>
     const res = evalAtThreshold(state.detector, state.threshold);
     document.getElementById("threshold-readout").textContent = state.threshold.toFixed(2);
     document.getElementById("live-metrics").innerHTML = [
-      ["Precision", `${(res.precision * 100).toFixed(1)}%`],
+      ["Precision", pct(res.precision)],
       ["Recall", `${(res.recall * 100).toFixed(1)}%`],
       ["F1 Score", `${(res.f1 * 100).toFixed(1)}%`],
       ["FPR", `${(res.fpr * 100).toFixed(1)}%`],
@@ -1028,11 +1028,12 @@ DASHBOARD_TEMPLATE = r"""<!DOCTYPE html>
     for (let s = 5; s <= 95; s += 5) {
       const t = s / 100;
       const r = evalAtThreshold(state.detector, t);
-      pts.push({ t, prec: r.precision * 100, rec: r.recall * 100, f1: r.f1 * 100, fpr: r.fpr * 100 });
+      pts.push({ t, prec: r.precision === null ? null : r.precision * 100, rec: r.recall * 100, f1: r.f1 * 100, fpr: r.fpr * 100 });
     }
     const xScale = t => padL + ((t - 0.05) / 0.90) * pw;
     const yScale = v => padT + (1 - v / 100) * ph;
-    const pathFor = key => pts.map((p, i) => `${i === 0 ? "M" : "L"}${xScale(p.t).toFixed(1)},${yScale(p[key]).toFixed(1)}`).join(" ");
+    // A null value (undefined precision) breaks the line instead of being drawn as 0.
+    const pathFor = key => pts.map((p, i) => p[key] === null ? "" : `${i > 0 && pts[i - 1][key] !== null ? "L" : "M"}${xScale(p.t).toFixed(1)},${yScale(p[key]).toFixed(1)}`).join(" ");
 
     let grid = "";
     for (let v = 0; v <= 100; v += 25) {
@@ -1047,7 +1048,7 @@ DASHBOARD_TEMPLATE = r"""<!DOCTYPE html>
     const tx = xScale(state.threshold).toFixed(1);
     const hitAreas = pts.map(p => {
       const x = xScale(p.t).toFixed(1);
-      return `<circle cx="${x}" cy="${yScale(p.f1).toFixed(1)}" r="8" fill="transparent" data-t="${p.t.toFixed(2)}" data-prec="${p.prec.toFixed(1)}" data-rec="${p.rec.toFixed(1)}" data-f1="${p.f1.toFixed(1)}" data-fpr="${p.fpr.toFixed(1)}" />`;
+      return `<circle cx="${x}" cy="${yScale(p.f1).toFixed(1)}" r="8" fill="transparent" data-t="${p.t.toFixed(2)}" data-prec="${p.prec === null ? "n/a" : p.prec.toFixed(1) + "%"}" data-rec="${p.rec.toFixed(1)}" data-f1="${p.f1.toFixed(1)}" data-fpr="${p.fpr.toFixed(1)}" />`;
     }).join("");
 
     svg.innerHTML = `
@@ -1062,7 +1063,7 @@ DASHBOARD_TEMPLATE = r"""<!DOCTYPE html>
     svg.querySelectorAll("circle[data-t]").forEach(c => {
       c.addEventListener("mouseenter", ev => {
         const d = ev.target.dataset;
-        tooltip.innerHTML = `<strong>t = ${d.t}</strong><br/>Precision: ${d.prec}%<br/>Recall: ${d.rec}%<br/>F1: ${d.f1}%<br/>FPR: ${d.fpr}%`;
+        tooltip.innerHTML = `<strong>t = ${d.t}</strong><br/>Precision: ${d.prec}<br/>Recall: ${d.rec}%<br/>F1: ${d.f1}%<br/>FPR: ${d.fpr}%`;
         tooltip.style.display = "block";
       });
       c.addEventListener("mousemove", ev => {
@@ -1126,7 +1127,7 @@ DASHBOARD_TEMPLATE = r"""<!DOCTYPE html>
         const r = visible[Number(ev.target.dataset.idx)];
         tooltip.innerHTML =
           `<strong>${escapeHtml(r.name)} (t=${r.threshold.toFixed(2)})</strong><br/>` +
-          `F1: ${(r.f1 * 100).toFixed(1)}% | Prec: ${(r.precision * 100).toFixed(1)}% | Rec: ${(r.recall * 100).toFixed(1)}%<br/>` +
+          `F1: ${(r.f1 * 100).toFixed(1)}% | Prec: ${r.tp + r.fp ? pct(r.precision) : "n/a"} | Rec: ${(r.recall * 100).toFixed(1)}%<br/>` +
           `FPR: ${(r.fpr * 100).toFixed(1)}% | Mean: ${r.mean_ms.toFixed(4)} ms | p95: ${r.p95_ms.toFixed(4)} ms<br/>` +
           `TP=${r.tp} FP=${r.fp} TN=${r.tn} FN=${r.fn}`;
         tooltip.style.display = "block";

@@ -165,7 +165,8 @@ def block_protocol(d: Data) -> str:
             "(fresh TF-IDF per fold, held-out part scored with the shipped hybrid); highest out-of-fold F1 wins, ties go to the higher threshold. "
             "The test split never picks a threshold or a rule.",
             "- **Intervals:** 95% Wilson for precision, recall and FPR; stratified bootstrap percentile for F1 "
-            "(attacks and benign resampled separately, fixed seed). Wilson because a bootstrap gives a meaningless `[0, 0]` when no errors occur.",
+            "(attacks and benign resampled separately, fixed seed). Wilson because a bootstrap gives a meaningless `[0, 0]` when no errors occur. "
+            "Precision is `n/a` where nothing is predicted positive.",
             "- **Latency:** `time.perf_counter()` after warmup (repeated passes per prompt for detectors, one pass end to end), CPU only. "
             "Machine listed in Setup.",
             '- **Decision rule:** positive = `score >= threshold` (`decision == "BLOCK"` end to end).',
@@ -177,8 +178,9 @@ def block_results(d: Data) -> str:
     headers = ["Detector / Pipeline", "Threshold", "Precision [95% CI]", "Recall [95% CI]", "F1 [95% CI]", "FPR [95% CI]", "Mean (ms)", "p95 (ms)"]
     rows = []
     for r in d.results:
+        precision = "n/a" if r["tp"] + r["fp"] == 0 else with_ci(r, "precision")
         cells = [
-            cell(r["name"]), f"{r['threshold']:.2f}", with_ci(r, "precision"), with_ci(r, "recall"),
+            cell(r["name"]), f"{r['threshold']:.2f}", precision, with_ci(r, "recall"),
             with_ci(r, "f1"), with_ci(r, "fpr"), format_ms(r["mean_ms"]), format_ms(r["p95_ms"]),
         ]
         rows.append([f"**{c}**" for c in cells] if d.is_default(r) else cells)
