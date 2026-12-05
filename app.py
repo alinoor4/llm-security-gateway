@@ -13,7 +13,11 @@ from presidio_module.anonymizer import anonymize_text
 from policy.decision import policy_decision
 from evaluation.metrics import log_request, get_metrics
 
-app = FastAPI()
+app = FastAPI(
+    title="LLM Security Gateway",
+    version="1.0.0",
+    description="Screens prompts for injection attacks and PII before they reach an LLM, and returns ALLOW, MASK or BLOCK.",
+)
 
 BENCHMARK_DIR = Path(__file__).resolve().parent / "benchmarks"
 DASHBOARD_PATH = BENCHMARK_DIR / "dashboard.html"
