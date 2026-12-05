@@ -122,6 +122,7 @@ class TestDetectors(unittest.TestCase):
         self.assertEqual(resp_html.status_code, 200)
         self.assertIn("text/html", resp_html.headers["content-type"])
         self.assertIn("benchmark-data", resp_html.text)
+        self.assertEqual(client.get("/").text, resp_html.text)  # the dashboard is the default page
 
         resp_json = client.get("/benchmark/results")
         self.assertEqual(resp_json.status_code, 200)

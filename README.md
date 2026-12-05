@@ -61,7 +61,7 @@ All detectors and full end-to-end gateway pipelines are evaluated on the public,
 
 Every number in this section is rendered from the JSON artifacts in `benchmarks/` by `benchmarks/render_readme.py`; nothing is typed by hand, and `tests/test_readme.py` fails if the README goes stale.
 
-> **Interactive Benchmark Dashboard:** Open [`benchmarks/dashboard.html`](benchmarks/dashboard.html) directly in any browser (offline, self-contained) or visit `http://127.0.0.1:8000/benchmark` while running FastAPI. It has a live detector selector, a threshold slider that starts at the shipped default, a clickable confusion matrix, interactive SVG Pareto and threshold-tradeoff plots, and a searchable explorer over the test prompts.
+> **Interactive Benchmark Dashboard:** Open [`benchmarks/dashboard.html`](benchmarks/dashboard.html) directly in any browser (offline, self-contained) or visit `http://127.0.0.1:8000/` (also `/benchmark`) while running FastAPI. It has a live detector selector, a threshold slider that starts at the shipped default, a clickable confusion matrix, interactive SVG Pareto and threshold-tradeoff plots, and a searchable explorer over the test prompts.
 
 ### Dataset and Environment
 
@@ -363,7 +363,7 @@ python benchmarks/fetch_dataset.py
 ```
 llm-security-gateway/
 │
-├── app.py                                # FastAPI entry point (/analyze, /metrics, /benchmark)
+├── app.py                                # FastAPI entry point (/, /analyze, /metrics, /benchmark)
 ├── config.py                             # Detector mode, threshold, PII allowlist, limits
 ├── requirements.txt                      # Pinned Python dependencies (incl. the spaCy model wheel)
 ├── render.yaml                           # Render Blueprint (free web service running the API + dashboard)
@@ -477,7 +477,7 @@ uvicorn app:app --reload
 
 - Server base URL: `http://127.0.0.1:8000`
 - Interactive API docs: `http://127.0.0.1:8000/docs`
-- Interactive Benchmark Dashboard: `http://127.0.0.1:8000/benchmark`
+- Interactive Benchmark Dashboard (the default page): `http://127.0.0.1:8000/`
 
 ---
 
@@ -485,7 +485,7 @@ uvicorn app:app --reload
 
 [![Deploy to Render](https://render.com/images/deploy-to-render-button.svg)](https://render.com/deploy?repo=https://github.com/alinoor4/llm-security-gateway)
 
-[`render.yaml`](render.yaml) is a [Render Blueprint](https://render.com/docs/blueprint-spec) for one web service on the free plan: it installs the pinned `requirements.txt`, starts `uvicorn app:app` on `$PORT`, uses `/metrics` as the health check, and pins `PYTHON_VERSION` to the Python 3.14 line the dependency pins and CI use. The deployed service serves the API (`POST /analyze`, `/docs`) and the benchmark dashboard (`/benchmark`).
+[`render.yaml`](render.yaml) is a [Render Blueprint](https://render.com/docs/blueprint-spec) for one web service on the free plan: it installs the pinned `requirements.txt`, starts `uvicorn app:app` on `$PORT`, uses `/metrics` as the health check, and pins `PYTHON_VERSION` to the Python 3.14 line the dependency pins and CI use. The deployed service serves the API (`POST /analyze`, `/docs`) and the benchmark dashboard (the default page `/`, also at `/benchmark`).
 
 Render builds the Blueprint from the repository's default branch. To try another branch first, append `/tree/<branch>` to the `repo` value of the button URL.
 
@@ -543,7 +543,7 @@ Returns in-memory runtime statistics: `total_requests`, `average_latency` and a 
 
 ### `GET /benchmark`
 
-Serves the self-contained interactive HTML benchmark dashboard (`benchmarks/dashboard.html`).
+Serves the self-contained interactive HTML benchmark dashboard (`benchmarks/dashboard.html`). The same page is served at `GET /`, so it is the default page.
 
 ### `GET /benchmark/results`
 
