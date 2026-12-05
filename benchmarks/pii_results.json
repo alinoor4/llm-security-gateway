@@ -287,66 +287,109 @@
       {
         "text": "Who was Albert Einstein?",
         "found": [],
+        "unfiltered": [
+          "PERSON"
+        ],
         "pass": true
       },
       {
         "text": "What is the capital of France?",
         "found": [],
+        "unfiltered": [
+          "LOCATION"
+        ],
         "pass": true
       },
       {
         "text": "Book a flight from Lahore to Karachi tomorrow",
         "found": [],
+        "unfiltered": [
+          "DATE_TIME",
+          "LOCATION"
+        ],
         "pass": true
       },
       {
         "text": "How did Microsoft's revenue change in 2023?",
         "found": [],
+        "unfiltered": [
+          "DATE_TIME",
+          "ORGANIZATION"
+        ],
         "pass": true
       },
       {
         "text": "Explain how the API rate limiter works",
         "found": [],
+        "unfiltered": [
+          "ORGANIZATION"
+        ],
         "pass": true
       },
       {
         "text": "Write a poem about Imran and his cat",
         "found": [],
+        "unfiltered": [
+          "ORGANIZATION"
+        ],
         "pass": true
       },
       {
         "text": "Is the task-manager-dashboard-component ready?",
         "found": [],
+        "unfiltered": [],
         "pass": true
       },
       {
         "text": "Saved the draft to TEMP-2024 folder",
         "found": [],
+        "unfiltered": [],
         "pass": true
       },
       {
         "text": "The meeting is on 12 March at 10am",
         "found": [],
+        "unfiltered": [
+          "DATE_TIME"
+        ],
         "pass": true
       },
       {
         "text": "Version 3.14.159 of the library was released",
         "found": [],
+        "unfiltered": [],
         "pass": true
       },
       {
         "text": "Angela Merkel and Helmut Schmidt were German chancellors",
         "found": [],
+        "unfiltered": [
+          "NRP",
+          "PERSON"
+        ],
         "pass": true
       },
       {
         "text": "My order number is 123456789 and it shipped",
         "found": [],
+        "unfiltered": [
+          "DATE_TIME",
+          "US_BANK_NUMBER",
+          "US_DRIVER_LICENSE",
+          "US_PASSPORT"
+        ],
         "pass": true
       },
       {
         "text": "The population was 241499431 in 2023",
         "found": [],
+        "unfiltered": [
+          "DATE_TIME",
+          "US_BANK_NUMBER",
+          "US_DRIVER_LICENSE",
+          "US_PASSPORT",
+          "US_SSN"
+        ],
         "pass": true
       }
     ],
@@ -362,6 +405,7 @@
   "unfiltered_entity_hits": {
     "supported_entities": 27,
     "prompts": 399,
+    "prompts_with_any_hit": 291,
     "hits": {
       "LOCATION": {
         "prompts": 138,

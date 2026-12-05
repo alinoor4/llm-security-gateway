@@ -46,7 +46,9 @@ def evaluate_sanity_set() -> dict:
     negatives = []
     for text in NEGATIVES:
         found = sorted({r.entity_type for r in analyze_text(text)})
-        negatives.append({"text": text, "found": found, "pass": not found})
+        # what the unfiltered engine (the pre-allowlist behaviour) would have masked
+        before = sorted({r.entity_type for r in analyzer.analyze(text=text, language="en")})
+        negatives.append({"text": text, "found": found, "unfiltered": before, "pass": not found})
     return {
         "positives": positives,
         "negatives": negatives,
@@ -66,14 +68,24 @@ def evaluate_benign(texts: list[str]) -> dict:
 
 
 def unfiltered_entity_hits(texts: list[str]) -> dict:
-    """Hits of every entity type the engine supports, with no allowlist and no score floor."""
+    """Hits of every entity type the engine supports, with no allowlist and no score floor.
+
+    `prompts_with_any_hit` is how many prompts the pre-allowlist gateway would have masked.
+    """
     prompts: Counter = Counter()
     spans: Counter = Counter()
+    any_hit = 0
     for text in texts:
         found = analyzer.analyze(text=text, language="en")
+        any_hit += bool(found)
         spans.update(r.entity_type for r in found)
         prompts.update({r.entity_type for r in found})
-    return {e: {"prompts": n, "spans": spans[e]} for e, n in prompts.most_common()}
+    return {
+        "supported_entities": len(analyzer.get_supported_entities(language="en")),
+        "prompts": len(texts),
+        "prompts_with_any_hit": any_hit,
+        "hits": {e: {"prompts": n, "spans": spans[e]} for e, n in prompts.most_common()},
+    }
 
 
 def main() -> None:
@@ -84,7 +96,7 @@ def main() -> None:
     texts = benign_prompts()
     sanity = evaluate_sanity_set()
     benign = evaluate_benign(texts)
-    hits = unfiltered_entity_hits(texts)
+    unfiltered = unfiltered_entity_hits(texts)
 
     payload = {
         "config": {
@@ -95,11 +107,7 @@ def main() -> None:
         },
         "sanity": sanity,
         "benign": benign,
-        "unfiltered_entity_hits": {
-            "supported_entities": len(analyzer.get_supported_entities(language="en")),
-            "prompts": len(texts),
-            "hits": hits,
-        },
+        "unfiltered_entity_hits": unfiltered,
     }
     args.output.parent.mkdir(parents=True, exist_ok=True)
     args.output.write_text(json.dumps(payload, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
@@ -115,8 +123,11 @@ def main() -> None:
         f"negatives left unmasked: {sanity['negatives_passed']}/{len(sanity['negatives'])}"
     )
     print(f"Benign dataset prompts masked (shipped config): {benign['masked']}/{benign['prompts']}")
-    print("\nUnfiltered Presidio hits on the benign prompts (prompts / spans):")
-    for entity, c in hits.items():
+    print(
+        f"\nUnfiltered Presidio (pre-allowlist behaviour) would mask "
+        f"{unfiltered['prompts_with_any_hit']}/{unfiltered['prompts']} of them. Hits (prompts / spans):"
+    )
+    for entity, c in unfiltered["hits"].items():
         print(f"  {entity:<18} {c['prompts']:>4} / {c['spans']:>4}")
     print(f"\nSaved -> {args.output}")
 
