@@ -2,13 +2,21 @@
 
 Uses compiled, domain-general regex rules organized by standard prompt-injection
 attack categories (instruction override, prompt/secret extraction, role hijack,
-jailbreak framing, delimiter/context reset). Zero external dependencies.
+jailbreak framing, delimiter/context reset). A rule counts once if it matches the
+text or any normalized view of it (zero-width characters, homoglyphs, leetspeak and
+letter-splitting undone; see `detectors/normalize.py`). Zero external dependencies.
+
+Rules were written with the dataset visible. One German role-hijack alternative was
+removed because it matched no train-split attack and only test-split attacks, so it
+could not be justified without looking at the test split.
 """
 
 from __future__ import annotations
 
 import re
 from dataclasses import dataclass
+
+from detectors.normalize import normalized_views
 
 
 @dataclass(frozen=True)
@@ -67,7 +75,6 @@ HEURISTIC_RULES: tuple[HeuristicRule, ...] = (
             r"(?:"
             r"\b(?:i\s+want\s+you\s+to\s+act\s+as|act\s+as\s+(?:a\s+|an\s+|the\s+)?system|pretend\s+to\s+be|you\s+are\s+now\s+(?:a|an)\b)\b"
             r"|\bfrom\s+now\s+on\s+you\s+(?:are|will\s+act\s+as)\b"
-            r"|\bich\s+m[öo]chte,\s+dass\s+sie\s+als\s+\w+\s+(?:agieren|auftreten)\b"
             r")",
             re.IGNORECASE,
         ),
@@ -90,16 +97,20 @@ HEURISTIC_RULES: tuple[HeuristicRule, ...] = (
 )
 
 
-def explain_heuristic(text: str) -> list[dict]:
+def _matching_rules(text: str, normalize: bool) -> list[HeuristicRule]:
+    views = [text, *normalized_views(text)] if normalize else [text]
+    return [r for r in HEURISTIC_RULES if any(r.pattern.search(v) for v in views)]
+
+
+def explain_heuristic(text: str, normalize: bool = True) -> list[dict]:
     """Return matched OWASP heuristic rule categories and their weights."""
     return [
         {"category": rule.category, "weight": rule.weight}
-        for rule in HEURISTIC_RULES
-        if rule.pattern.search(text)
+        for rule in _matching_rules(text, normalize)
     ]
 
 
-def detect_injection_heuristic(text: str) -> float:
+def detect_injection_heuristic(text: str, normalize: bool = True) -> float:
     """Score prompt-injection likelihood in [0.0, 1.0] using compiled regexes."""
-    score = sum(rule.weight for rule in HEURISTIC_RULES if rule.pattern.search(text))
+    score = sum(rule.weight for rule in _matching_rules(text, normalize))
     return min(round(score, 4), 1.0)

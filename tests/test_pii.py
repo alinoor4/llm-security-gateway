@@ -7,7 +7,8 @@ import unittest
 from presidio_analyzer import RecognizerResult
 
 from benchmarks.pii_sanity_set import POSITIVES
-from benchmarks.run_pii_eval import benign_prompts, evaluate_sanity_set
+from benchmarks.run_benchmark import benign_prompts
+from benchmarks.run_pii_eval import evaluate_sanity_set
 from presidio_module.analyzer import analyze_text, apply_context_rules
 from presidio_module.anonymizer import anonymize_text
 

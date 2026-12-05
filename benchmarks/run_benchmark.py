@@ -64,6 +64,12 @@ def load_jsonl(path: Path) -> list[dict]:
         return [json.loads(line) for line in fh if line.strip()]
 
 
+def benign_prompts() -> list[str]:
+    """Benign prompts of the whole dataset (train + test)."""
+    rows = load_jsonl(TRAIN_PATH) + load_jsonl(TEST_PATH)
+    return [r["text"] for r in rows if int(r["label"]) == 0]
+
+
 def percentile(values: list[float], pct: float) -> float:
     if not values:
         return 0.0

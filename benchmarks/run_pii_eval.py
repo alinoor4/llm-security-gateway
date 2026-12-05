@@ -23,16 +23,10 @@ if str(REPO_ROOT) not in sys.path:
 
 import config
 from benchmarks.pii_sanity_set import NEGATIVES, POSITIVES
-from benchmarks.run_benchmark import TEST_PATH, TRAIN_PATH, load_jsonl
+from benchmarks.run_benchmark import benign_prompts
 from presidio_module.analyzer import analyze_text, analyzer
 
 DEFAULT_OUTPUT = Path(__file__).resolve().parent / "pii_results.json"
-
-
-def benign_prompts() -> list[str]:
-    """All benign prompts of the dataset (train + test)."""
-    rows = load_jsonl(TRAIN_PATH) + load_jsonl(TEST_PATH)
-    return [r["text"] for r in rows if int(r["label"]) == 0]
 
 
 def evaluate_sanity_set() -> dict:
