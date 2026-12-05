@@ -27,6 +27,7 @@ A modular security gateway and reproducible evaluation benchmark for Large Langu
 - [API Reference](#api-reference)
 - [Configuration](#configuration)
 - [Custom Recognizers](#custom-recognizers)
+- [Academic Integrity](#academic-integrity)
 
 ---
 
@@ -336,6 +337,7 @@ A small **synthetic** labeled set (`benchmarks/pii_sanity_set.py`; fake secrets 
 - NER-based PII detection is English-only, and names are masked only next to another PII entity.
 - Latency depends on the machine (see the environment table), and the first request after start-up also pays the one-off TF-IDF fit.
 - In-memory metrics (`/metrics`) are per-process and reset on restart.
+- The API has no authentication, rate limiting or request-body size limit, and the `MAX_INPUT_CHARS` check runs after the body has been read, so it does not protect against oversized requests. Put a reverse proxy or API gateway in front of it for anything beyond a demo.
 
 ### Reproducing the Benchmark and Charts
 
@@ -363,7 +365,7 @@ python benchmarks/fetch_dataset.py
 ```
 llm-security-gateway/
 │
-├── app.py                                # FastAPI entry point (/, /analyze, /metrics, /benchmark)
+├── app.py                                # FastAPI entry point (/, /analyze, /metrics, /benchmark, /benchmark/results)
 ├── config.py                             # Detector mode, threshold, PII allowlist, limits
 ├── requirements.txt                      # Pinned Python dependencies (incl. the spaCy model wheel)
 ├── render.yaml                           # Render Blueprint (free web service running the API + dashboard)
@@ -426,7 +428,7 @@ llm-security-gateway/
 
 ## Requirements
 
-- Python: see the environment table above for the version the pinned dependencies and the benchmark numbers were produced with
+- Python 3.14: the pinned dependencies, the CI workflow and the Render Blueprint all use it, and the benchmark numbers were produced on it (exact version in the environment table above); other Python versions are untested
 - pip
 - (Optional) virtualenv or conda
 
@@ -487,12 +489,14 @@ uvicorn app:app --reload
 
 [`render.yaml`](render.yaml) is a [Render Blueprint](https://render.com/docs/blueprint-spec) for one web service on the free plan: it installs the pinned `requirements.txt`, starts `uvicorn app:app` on `$PORT`, uses `/metrics` as the health check, and pins `PYTHON_VERSION` to the Python 3.14 line the dependency pins and CI use. The deployed service serves the API (`POST /analyze`, `/docs`) and the benchmark dashboard (the default page `/`, also at `/benchmark`).
 
-Render builds the Blueprint from the repository's default branch. To try another branch first, append `/tree/<branch>` to the `repo` value of the button URL.
+Render builds the Blueprint from the repository's default branch. To try another branch first, append `/tree/<branch>` to the `repo` value of the button URL; a service created that way keeps following that branch, so switch it to `main` in the service settings before the branch is deleted.
+
+Once the first deploy is live, `/` shows the dashboard, `/docs` the API docs, and `/metrics` is the health check.
 
 Before sharing the URL:
 
 - **There is no authentication or rate limiting.** Anyone with the link can call `/analyze`. The input length is capped, but treat the instance as a public demo and do not send real secrets or personal data to it.
-- **Free-plan behaviour** ([Render docs](https://render.com/docs/free)): the service spins down after a period without traffic, so the first request after idle waits for a cold start, and a free instance has little memory and CPU headroom. The `/metrics` counters live in memory and reset on every restart.
+- **Free-plan behaviour** ([Render docs](https://render.com/docs/free)): the service spins down after a period without traffic, so the first request after idle waits for a cold start and then for the one-off TF-IDF fit, which is slow on a free instance's CPU; free instance hours are shared by all free web services in the workspace, and a free instance has little memory and CPU headroom. The `/metrics` counters live in memory and reset on every restart.
 - **Auto-deploy is off** (`autoDeployTrigger: "off"`): redeploy from the Render dashboard after merging changes, or set it to `commit` to follow the branch.
 
 ---
@@ -504,6 +508,8 @@ Before sharing the URL:
 ```bash
 python -m unittest discover -s tests -v
 ```
+
+CI (`.github/workflows/tests.yml`) runs this same command on every push and pull request.
 
 ### Live Server Smoke Test
 
@@ -541,13 +547,21 @@ Requests that put the input in a query parameter, send an empty string, or excee
 
 Returns in-memory runtime statistics: `total_requests`, `average_latency` and a `decisions` count (`ALLOW` / `MASK` / `BLOCK`) over every request. It stores only non-sensitive fields (timestamp, decision, latency, injection score, PII count, input length) in a bounded buffer and never the prompt text; it honours `ENABLE_LOGGING` and is per-process.
 
+### `GET /`
+
+The default page: the same self-contained benchmark dashboard as `GET /benchmark`. It is left out of the interactive `/docs` so the dashboard is listed once.
+
 ### `GET /benchmark`
 
-Serves the self-contained interactive HTML benchmark dashboard (`benchmarks/dashboard.html`). The same page is served at `GET /`, so it is the default page.
+Serves the self-contained interactive HTML benchmark dashboard (`benchmarks/dashboard.html`).
 
 ### `GET /benchmark/results`
 
 Returns the raw `benchmarks/results.json` payload (dataset metadata, summary metrics with intervals, train-split results, and per-example detector scores).
+
+### `GET /docs`
+
+FastAPI's interactive API documentation (Swagger UI) for the endpoints above.
 
 <details>
 <summary>API Request Examples (ALLOW, MASK, BLOCK, and Benchmark Endpoints)</summary>
