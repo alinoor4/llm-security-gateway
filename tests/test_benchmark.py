@@ -7,6 +7,7 @@ import unittest
 from pathlib import Path
 
 import config
+from benchmarks.run_adaptive import run as run_adaptive
 from benchmarks.run_benchmark import TEST_PATH, TRAIN_PATH, load_jsonl, wilson_interval
 from benchmarks.select_threshold import confusion_metrics, select_threshold
 from detectors import (
@@ -62,6 +63,13 @@ class TestResultsAreReproducible(unittest.TestCase):
                 )
             checked += 1
         self.assertGreaterEqual(checked, 10)
+
+
+class TestAdaptiveResults(unittest.TestCase):
+    def test_committed_obfuscation_results_match_a_fresh_run(self) -> None:
+        committed = json.loads((BENCH_DIR / "adaptive_results.json").read_text(encoding="utf-8"))
+        self.assertEqual(committed, run_adaptive(committed["threshold"]))
+        self.assertEqual(committed["threshold"], config.INJECTION_THRESHOLD)
 
 
 class TestIntervals(unittest.TestCase):
