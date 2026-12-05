@@ -62,6 +62,7 @@ def metrics():
     return get_metrics()
 
 
+@app.get("/", include_in_schema=False)  # default page; hidden from /docs so the dashboard is listed once
 @app.get("/benchmark")
 def benchmark_dashboard():
     if not DASHBOARD_PATH.exists():
