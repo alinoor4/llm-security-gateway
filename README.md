@@ -7,6 +7,7 @@
 <!-- END:badges -->
 ![FastAPI](https://img.shields.io/badge/FastAPI-Middleware-009688?style=flat-square&logo=fastapi&logoColor=white)
 ![Microsoft Presidio](https://img.shields.io/badge/PII-Microsoft%20Presidio-0078D4?style=flat-square)
+![Tests](https://github.com/alinoor4/llm-security-gateway/actions/workflows/tests.yml/badge.svg)
 
 A modular security gateway and reproducible evaluation benchmark for Large Language Model applications built with **FastAPI** and **Microsoft Presidio**. It scores prompt-injection attempts with tiered detectors (a keyword baseline, OWASP LLM01 regex heuristics, word+char TF-IDF machine learning, and a hybrid of the last two that also reads through common character-level obfuscation), detects and anonymizes PII with an entity allowlist, and enforces `ALLOW`, `MASK`, or `BLOCK` policy decisions before any input reaches an LLM backend.
 
