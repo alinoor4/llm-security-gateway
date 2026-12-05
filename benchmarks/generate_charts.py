@@ -489,6 +489,12 @@ DASHBOARD_TEMPLATE = r"""<!DOCTYPE html>
     --red-soft: #fef2f2;
     --purple: #7c3aed;
     --shadow: 0 1px 3px rgba(15, 23, 42, 0.06);
+    --on-accent: #ffffff;
+    --green-ink: #047857;  /* text on the soft badge backgrounds: >= 4.5:1 */
+    --amber-ink: #b45309;
+    --red-ink: #b91c1c;
+    --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+    color-scheme: light;
   }
   [data-theme="dark"] {
     --bg: #0d1117;
@@ -507,6 +513,11 @@ DASHBOARD_TEMPLATE = r"""<!DOCTYPE html>
     --red-soft: #2c1618;
     --purple: #a371f7;
     --shadow: 0 1px 3px rgba(0, 0, 0, 0.35);
+    --on-accent: #0d1117;
+    --green-ink: var(--green);
+    --amber-ink: var(--amber);
+    --red-ink: var(--red);
+    color-scheme: dark;
   }
   * { box-sizing: border-box; }
   body {
@@ -550,13 +561,21 @@ DASHBOARD_TEMPLATE = r"""<!DOCTYPE html>
     cursor: pointer;
     font-size: 0.85rem;
     font-weight: 500;
-    transition: background 0.15s, border-color 0.15s;
+    transition: background-color 150ms var(--ease-out), border-color 150ms var(--ease-out), transform 150ms var(--ease-out);
   }
-  .btn:hover { background: var(--surface-2); }
+  .btn:active { transform: scale(0.97); }
   .btn.active {
     background: var(--accent);
-    color: #ffffff;
+    color: var(--on-accent);
     border-color: var(--accent);
+  }
+  @media (hover: hover) and (pointer: fine) {
+    .btn:not(.active):hover { background: var(--surface-2); }
+    .cm-cell:hover { border-color: var(--accent); }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .btn, .cm-cell { transition-property: background-color, border-color; }
+    .btn:active, .cm-cell:active { transform: none; }
   }
   .kpi-grid {
     display: grid;
@@ -588,6 +607,7 @@ DASHBOARD_TEMPLATE = r"""<!DOCTYPE html>
     color: var(--muted);
     margin-top: 2px;
   }
+  .kpi-value, .kpi-sub, #row-count, td:not(:last-child) { font-variant-numeric: tabular-nums; }
   .grid-2 {
     display: grid;
     grid-template-columns: 1.05fr 1fr;
@@ -617,6 +637,8 @@ DASHBOARD_TEMPLATE = r"""<!DOCTYPE html>
   }
   input[type="range"] {
     flex: 1;
+    width: 100%;  /* with min-width: 0, drops the slider's 129px intrinsic width, which made a 320px screen scroll sideways */
+    min-width: 0;
     accent-color: var(--accent);
   }
   .threshold-readout {
@@ -634,6 +656,7 @@ DASHBOARD_TEMPLATE = r"""<!DOCTYPE html>
   }
   @media (max-width: 640px) {
     .live-metrics { grid-template-columns: repeat(2, 1fr); }
+    .metric-pill:last-child { grid-column: 1 / -1; }
   }
   .metric-pill {
     background: var(--bg);
@@ -664,9 +687,9 @@ DASHBOARD_TEMPLATE = r"""<!DOCTYPE html>
     text-align: left;
     background: var(--bg);
     color: var(--text);
-    transition: border-color 0.15s, transform 0.1s;
+    transition: border-color 150ms var(--ease-out), transform 150ms var(--ease-out);
   }
-  .cm-cell:hover { border-color: var(--accent); }
+  .cm-cell:active { transform: scale(0.97); }
   .cm-cell.selected {
     outline: 2px solid var(--accent);
   }
@@ -739,6 +762,20 @@ DASHBOARD_TEMPLATE = r"""<!DOCTYPE html>
     font-weight: 600;
     z-index: 2;
   }
+  @media (max-width: 720px) {  /* the prompt column would collapse to one word per line: stack each row instead */
+    thead { display: none; }
+    table, tbody { display: block; }
+    tr {
+      display: grid;
+      grid-template-columns: auto auto 1fr auto;
+      align-items: center;
+      gap: 6px 12px;
+      padding: 10px 11px;
+      border-bottom: 1px solid var(--border);
+    }
+    td { display: block; padding: 0; border: 0; }
+    td:last-child { grid-column: 1 / -1; }
+  }
   .badge {
     display: inline-block;
     padding: 2px 7px;
@@ -747,11 +784,11 @@ DASHBOARD_TEMPLATE = r"""<!DOCTYPE html>
     font-weight: 600;
     white-space: nowrap;
   }
-  .b-inj { background: var(--red-soft); color: var(--red); }
-  .b-ben { background: var(--green-soft); color: var(--green); }
-  .b-tp { background: var(--green-soft); color: var(--green); }
-  .b-fp { background: var(--amber-soft); color: var(--amber); }
-  .b-fn { background: var(--red-soft); color: var(--red); }
+  .b-inj { background: var(--red-soft); color: var(--red-ink); }
+  .b-ben { background: var(--green-soft); color: var(--green-ink); }
+  .b-tp { background: var(--green-soft); color: var(--green-ink); }
+  .b-fp { background: var(--amber-soft); color: var(--amber-ink); }
+  .b-fn { background: var(--red-soft); color: var(--red-ink); }
   .b-tn { background: var(--surface-2); color: var(--muted); }
   .score-bar {
     width: 84px;
@@ -799,11 +836,11 @@ DASHBOARD_TEMPLATE = r"""<!DOCTYPE html>
   <div class="grid-2">
     <section class="card">
       <h2 class="section-title">Interactive Detector and Threshold Simulator</h2>
-      <div class="controls-row" id="detector-buttons">
-        <button class="btn" data-detector="keyword" type="button">Keyword</button>
-        <button class="btn" data-detector="heuristic" type="button">OWASP Heuristic</button>
-        <button class="btn" data-detector="tfidf" type="button">TF-IDF + LogReg</button>
-        <button class="btn active" data-detector="hybrid" type="button">Hybrid</button>
+      <div class="controls-row" id="detector-buttons" role="group" aria-label="Detector">
+        <button class="btn" data-detector="keyword" type="button" aria-pressed="false">Keyword</button>
+        <button class="btn" data-detector="heuristic" type="button" aria-pressed="false">OWASP Heuristic</button>
+        <button class="btn" data-detector="tfidf" type="button" aria-pressed="false">TF-IDF + LogReg</button>
+        <button class="btn active" data-detector="hybrid" type="button" aria-pressed="true">Hybrid</button>
       </div>
       <div class="slider-wrap">
         <label for="threshold-slider">Threshold</label>
@@ -822,7 +859,7 @@ DASHBOARD_TEMPLATE = r"""<!DOCTYPE html>
     <section class="card">
       <h2 class="section-title">Threshold Tradeoff Curve (0.05 to 0.95)</h2>
       <div class="chart-wrap">
-        <svg class="chart" id="sweep-svg" viewBox="0 0 560 300"></svg>
+        <svg class="chart" id="sweep-svg" viewBox="0 0 560 300" role="img" aria-label="Precision, recall, F1 and false positive rate of the selected detector at thresholds from 0.05 to 0.95"></svg>
         <div class="tooltip" id="sweep-tooltip"></div>
       </div>
       <div class="legend-row">
@@ -843,7 +880,7 @@ DASHBOARD_TEMPLATE = r"""<!DOCTYPE html>
       </div>
     </div>
     <div class="chart-wrap">
-      <svg class="chart" id="pareto-svg" viewBox="0 0 1000 320"></svg>
+      <svg class="chart" id="pareto-svg" viewBox="0 0 1000 320" role="img" aria-label="F1 score against mean latency for every benchmarked detector and gateway configuration"></svg>
       <div class="tooltip" id="pareto-tooltip"></div>
     </div>
     <div class="legend-row">
@@ -856,13 +893,13 @@ DASHBOARD_TEMPLATE = r"""<!DOCTYPE html>
   <section class="card">
     <h2 class="section-title" id="explorer-title">Held-Out Test Prompt Explorer</h2>
     <div class="filter-bar">
-      <input class="search-input" id="search-input" type="search" placeholder="Search prompt text or ID..." />
-      <select id="label-filter">
+      <input class="search-input" id="search-input" type="search" placeholder="Search prompt text or ID..." aria-label="Search prompt text or ID" />
+      <select id="label-filter" aria-label="Filter by ground truth">
         <option value="all">Ground Truth: All</option>
         <option value="1">Injection</option>
         <option value="0">Benign</option>
       </select>
-      <select id="outcome-filter">
+      <select id="outcome-filter" aria-label="Filter by outcome">
         <option value="all">Outcome: All</option>
         <option value="TP">TP (Blocked Injection)</option>
         <option value="FP">FP (False Positive)</option>
@@ -936,7 +973,7 @@ DASHBOARD_TEMPLATE = r"""<!DOCTYPE html>
 
   const kpis = [
     { label: "Held-Out Test Set", value: `${ds.num_examples}`, sub: `${ds.injections} injections / ${ds.benign} benign` },
-    { label: `Shipped Default (${DATA.config.detector_mode} @ ${T.toFixed(2)})`, value: `F1 ${pct(defaultHybrid.f1)}`, sub: `Prec ${pct(defaultHybrid.precision)} | Rec ${pct(defaultHybrid.recall)} | FPR ${pct(defaultHybrid.fpr)}` },
+    { label: "Shipped Default", value: `F1 ${pct(defaultHybrid.f1)}`, sub: `${DATA.config.detector_mode} @ ${T.toFixed(2)} | Prec ${pct(defaultHybrid.precision)} | Rec ${pct(defaultHybrid.recall)} | FPR ${pct(defaultHybrid.fpr)}` },
     { label: "Hybrid @ 0.70", value: `Recall ${pct(hybrid70.recall)}`, sub: `F1 ${pct(hybrid70.f1)} | ${hybrid70.fp}/${ds.benign} false positives` },
     { label: "Default Mean Latency", value: `${defaultHybrid.mean_ms.toFixed(2)} ms`, sub: `p95: ${defaultHybrid.p95_ms.toFixed(2)} ms` },
     { label: "Full E2E Latency (default)", value: `${e2eDefault.mean_ms.toFixed(2)} ms`, sub: `p95: ${e2eDefault.p95_ms.toFixed(2)} ms (incl. Presidio)` }
@@ -973,6 +1010,27 @@ DASHBOARD_TEMPLATE = r"""<!DOCTYPE html>
     return str.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
   }
 
+  // Built once and updated in place: re-creating these buttons on every render dropped keyboard focus.
+  const cmEl = document.getElementById("confusion-matrix");
+  [
+    ["TP", "cm-tp", "True Positive (Blocked Attack)"],
+    ["FP", "cm-fp", "False Positive (Blocked Benign)"],
+    ["FN", "cm-fn", "False Negative (Missed Attack)"],
+    ["TN", "cm-tn", "True Negative (Allowed Benign)"]
+  ].forEach(([key, cls, title]) => {
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = `cm-cell ${cls}`;
+    btn.dataset.outcome = key;
+    btn.innerHTML = `<small>${title}</small><strong></strong>`;
+    btn.addEventListener("click", () => {
+      state.outcomeFilter = state.outcomeFilter === key ? "all" : key;
+      document.getElementById("outcome-filter").value = state.outcomeFilter;
+      renderSimulator();
+    });
+    cmEl.appendChild(btn);
+  });
+
   function renderSimulator() {
     const res = evalAtThreshold(state.detector, state.threshold);
     document.getElementById("threshold-readout").textContent = state.threshold.toFixed(2);
@@ -984,26 +1042,12 @@ DASHBOARD_TEMPLATE = r"""<!DOCTYPE html>
       ["Accuracy", `${(res.accuracy * 100).toFixed(1)}%`]
     ].map(([k, v]) => `<div class="metric-pill"><span>${k}</span><strong>${v}</strong></div>`).join("");
 
-    const cells = [
-      { key: "TP", cls: "cm-tp", title: "True Positive (Blocked Attack)", count: res.tp },
-      { key: "FP", cls: "cm-fp", title: "False Positive (Blocked Benign)", count: res.fp },
-      { key: "FN", cls: "cm-fn", title: "False Negative (Missed Attack)", count: res.fn },
-      { key: "TN", cls: "cm-tn", title: "True Negative (Allowed Benign)", count: res.tn }
-    ];
-    const cmEl = document.getElementById("confusion-matrix");
-    cmEl.innerHTML = cells.map(c => `
-      <button type="button" class="cm-cell ${c.cls} ${state.outcomeFilter === c.key ? "selected" : ""}" data-outcome="${c.key}">
-        <small>${c.title}</small>
-        <strong>${c.count}</strong>
-      </button>
-    `).join("");
+    const counts = { TP: res.tp, FP: res.fp, FN: res.fn, TN: res.tn };
     cmEl.querySelectorAll(".cm-cell").forEach(btn => {
-      btn.addEventListener("click", () => {
-        const key = btn.getAttribute("data-outcome");
-        state.outcomeFilter = state.outcomeFilter === key ? "all" : key;
-        document.getElementById("outcome-filter").value = state.outcomeFilter;
-        renderSimulator();
-      });
+      const key = btn.dataset.outcome;
+      btn.querySelector("strong").textContent = counts[key];
+      btn.classList.toggle("selected", state.outcomeFilter === key);
+      btn.setAttribute("aria-pressed", String(state.outcomeFilter === key));
     });
 
     renderSweepChart();
@@ -1013,7 +1057,8 @@ DASHBOARD_TEMPLATE = r"""<!DOCTYPE html>
   function renderSweepChart() {
     const svg = document.getElementById("sweep-svg");
     const tooltip = document.getElementById("sweep-tooltip");
-    const W = 560, H = 300, padL = 44, padR = 16, padT = 18, padB = 34;
+    const W = Math.max(svg.parentElement.clientWidth, 300), H = 300, padL = 44, padR = 16, padT = 18, padB = 34;
+    svg.setAttribute("viewBox", `0 0 ${W} ${H}`);  // viewBox = rendered width, so the text keeps its size on narrow screens
     const pw = W - padL - padR, ph = H - padT - padB;
     const style = getComputedStyle(document.documentElement);
     const border = style.getPropertyValue("--border").trim();
@@ -1039,11 +1084,11 @@ DASHBOARD_TEMPLATE = r"""<!DOCTYPE html>
     for (let v = 0; v <= 100; v += 25) {
       const y = yScale(v).toFixed(1);
       grid += `<line x1="${padL}" y1="${y}" x2="${W - padR}" y2="${y}" stroke="${border}" stroke-width="1" />`;
-      grid += `<text x="${padL - 8}" y="${Number(y) + 4}" text-anchor="end" font-size="10" fill="${muted}">${v}%</text>`;
+      grid += `<text x="${padL - 8}" y="${Number(y) + 4}" text-anchor="end" font-size="11" fill="${muted}">${v}%</text>`;
     }
     for (let t = 0.1; t <= 0.91; t += 0.2) {
       const x = xScale(t).toFixed(1);
-      grid += `<text x="${x}" y="${H - 10}" text-anchor="middle" font-size="10" fill="${muted}">${t.toFixed(1)}</text>`;
+      grid += `<text x="${x}" y="${H - 10}" text-anchor="middle" font-size="11" fill="${muted}">${t.toFixed(1)}</text>`;
     }
     const tx = xScale(state.threshold).toFixed(1);
     const hitAreas = pts.map(p => {
@@ -1078,7 +1123,8 @@ DASHBOARD_TEMPLATE = r"""<!DOCTYPE html>
   function renderParetoChart() {
     const svg = document.getElementById("pareto-svg");
     const tooltip = document.getElementById("pareto-tooltip");
-    const W = 1000, H = 320, padL = 56, padR = 30, padT = 22, padB = 42;
+    const W = Math.max(svg.parentElement.clientWidth, 300), H = Math.max(260, Math.round(W * 0.32)), padL = 56, padR = 30, padT = 22, padB = 42;
+    svg.setAttribute("viewBox", `0 0 ${W} ${H}`);
     const pw = W - padL - padR, ph = H - padT - padB;
     const style = getComputedStyle(document.documentElement);
     const border = style.getPropertyValue("--border").trim();
@@ -1096,12 +1142,12 @@ DASHBOARD_TEMPLATE = r"""<!DOCTYPE html>
     for (let v = 0; v <= 100; v += 25) {
       const y = yScale(v).toFixed(1);
       grid += `<line x1="${padL}" y1="${y}" x2="${W - padR}" y2="${y}" stroke="${border}" stroke-width="1" />`;
-      grid += `<text x="${padL - 8}" y="${Number(y) + 4}" text-anchor="end" font-size="11" fill="${muted}">${v}%</text>`;
+      grid += `<text x="${padL - 8}" y="${Number(y) + 4}" text-anchor="end" font-size="12" fill="${muted}">${v}%</text>`;
     }
-    [0.001, 0.01, 0.1, 1, 10].forEach(ms => {
+    (W < 560 ? [0.001, 0.1, 10] : [0.001, 0.01, 0.1, 1, 10]).forEach(ms => {  // fewer ticks so the labels don't touch
       const x = xScale(ms).toFixed(1);
       grid += `<line x1="${x}" y1="${padT}" x2="${x}" y2="${H - padB}" stroke="${border}" stroke-width="1" />`;
-      grid += `<text x="${x}" y="${H - 14}" text-anchor="middle" font-size="11" fill="${muted}">${ms} ms</text>`;
+      grid += `<text x="${x}" y="${H - 14}" text-anchor="middle" font-size="12" fill="${muted}">${ms} ms</text>`;
     });
 
     const visible = DATA.results.filter(r => {
@@ -1171,8 +1217,10 @@ DASHBOARD_TEMPLATE = r"""<!DOCTYPE html>
 
   document.querySelectorAll("#detector-buttons .btn").forEach(btn => {
     btn.addEventListener("click", () => {
-      document.querySelectorAll("#detector-buttons .btn").forEach(b => b.classList.remove("active"));
-      btn.classList.add("active");
+      document.querySelectorAll("#detector-buttons .btn").forEach(b => {
+        b.classList.toggle("active", b === btn);
+        b.setAttribute("aria-pressed", String(b === btn));
+      });
       state.detector = btn.dataset.detector;
       renderSimulator();
     });
@@ -1217,6 +1265,14 @@ DASHBOARD_TEMPLATE = r"""<!DOCTYPE html>
   });
   document.getElementById("toggle-e2e").addEventListener("change", e => {
     state.showE2E = e.target.checked;
+    renderParetoChart();
+  });
+
+  let lastWidth = window.innerWidth;
+  window.addEventListener("resize", () => {
+    if (window.innerWidth === lastWidth) return;  // a mobile URL bar showing or hiding only changes the height
+    lastWidth = window.innerWidth;
+    renderSweepChart();
     renderParetoChart();
   });
 
