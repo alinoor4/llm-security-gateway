@@ -22,6 +22,7 @@ A modular security gateway and reproducible evaluation benchmark for Large Langu
 - [Requirements](#requirements)
 - [Installation](#installation)
 - [Running the Server](#running-the-server)
+- [Deploying to Render](#deploying-to-render)
 - [Testing](#testing)
 - [API Reference](#api-reference)
 - [Configuration](#configuration)
@@ -365,6 +366,7 @@ llm-security-gateway/
 ├── app.py                                # FastAPI entry point (/analyze, /metrics, /benchmark)
 ├── config.py                             # Detector mode, threshold, PII allowlist, limits
 ├── requirements.txt                      # Pinned Python dependencies (incl. the spaCy model wheel)
+├── render.yaml                           # Render Blueprint (free web service running the API + dashboard)
 ├── README.md                             # Documentation and benchmark report (numbers rendered from JSON)
 │
 ├── detectors/
@@ -416,6 +418,7 @@ llm-security-gateway/
     ├── test_obfuscation.py               # Normalization and obfuscation robustness
     ├── test_benchmark.py                 # Threshold, reproducibility and interval checks
     ├── test_readme.py                    # README numbers match the JSON artifacts
+    ├── test_deploy.py                    # render.yaml matches the app and the CI Python version
     └── test_detectors.py                 # Detector, metrics and dashboard-endpoint tests
 ```
 
@@ -475,6 +478,22 @@ uvicorn app:app --reload
 - Server base URL: `http://127.0.0.1:8000`
 - Interactive API docs: `http://127.0.0.1:8000/docs`
 - Interactive Benchmark Dashboard: `http://127.0.0.1:8000/benchmark`
+
+---
+
+## Deploying to Render
+
+[![Deploy to Render](https://render.com/images/deploy-to-render-button.svg)](https://render.com/deploy?repo=https://github.com/alinoor4/llm-security-gateway)
+
+[`render.yaml`](render.yaml) is a [Render Blueprint](https://render.com/docs/blueprint-spec) for one web service on the free plan: it installs the pinned `requirements.txt`, starts `uvicorn app:app` on `$PORT`, uses `/metrics` as the health check, and pins `PYTHON_VERSION` to the Python 3.14 line the dependency pins and CI use. The deployed service serves the API (`POST /analyze`, `/docs`) and the benchmark dashboard (`/benchmark`).
+
+Render builds the Blueprint from the repository's default branch. To try another branch first, append `/tree/<branch>` to the `repo` value of the button URL.
+
+Before sharing the URL:
+
+- **There is no authentication or rate limiting.** Anyone with the link can call `/analyze`. The input length is capped, but treat the instance as a public demo and do not send real secrets or personal data to it.
+- **Free-plan behaviour** ([Render docs](https://render.com/docs/free)): the service spins down after a period without traffic, so the first request after idle waits for a cold start, and a free instance has little memory and CPU headroom. The `/metrics` counters live in memory and reset on every restart.
+- **Auto-deploy is off** (`autoDeployTrigger: "off"`): redeploy from the Render dashboard after merging changes, or set it to `commit` to follow the branch.
 
 ---
 

@@ -1,0 +1,16 @@
+# Render Blueprint: the FastAPI gateway as one web service on the free plan.
+# Deploy: https://render.com/deploy?repo=https://github.com/alinoor4/llm-security-gateway
+# Docs:   https://render.com/docs/blueprint-spec
+services:
+  - type: web
+    name: llm-security-gateway
+    runtime: python
+    plan: free
+    region: frankfurt  # closest to Zurich; cannot be changed after creation
+    buildCommand: pip install -r requirements.txt
+    startCommand: uvicorn app:app --host 0.0.0.0 --port $PORT
+    healthCheckPath: /metrics
+    autoDeployTrigger: "off"  # redeploy by hand; set to "commit" to follow the branch
+    envVars:
+      - key: PYTHON_VERSION  # must be fully qualified; same 3.14 line the pins and CI use
+        value: "3.14.10"
