@@ -53,13 +53,18 @@ class TestDecisions(unittest.TestCase):
     def test_mask(self) -> None:
         body = post("My phone number is 1234567890").json()
         self.assertEqual(body["decision"], "MASK")
-        self.assertNotIn("1234567890", body["output"])
+        self.assertIn("<PHONE_NUMBER>", body["output"])
 
     def test_allow(self) -> None:
         text = "What vegetables are easiest to grow in a beginner home garden?"
         body = post(text).json()
         self.assertEqual(body["decision"], "ALLOW")
         self.assertEqual(body["output"], text)
+
+    def test_place_names_are_not_pii(self) -> None:
+        # Was MASKed before the PII allowlist, because of "Germany".
+        text = "How does vaccine production work in Germany?"
+        self.assertEqual(post(text).json()["decision"], "ALLOW")
 
     def test_person_plus_phone_does_not_raise_injection_score(self) -> None:
         # Regression: this pair used to add 0.2 to the injection score and flip MASK to BLOCK.
