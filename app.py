@@ -1,3 +1,4 @@
+from contextlib import asynccontextmanager
 from fastapi import FastAPI
 from fastapi.responses import FileResponse, JSONResponse
 import json
@@ -8,15 +9,27 @@ from pydantic import BaseModel, Field
 
 from config import DETECTOR_MODE, MAX_INPUT_CHARS
 from detectors import score_injection
+from detectors.tfidf import get_tfidf_detector
 from presidio_module.analyzer import analyze_text
 from presidio_module.anonymizer import anonymize_text
 from policy.decision import policy_decision
 from evaluation.metrics import log_request, get_metrics
 
+
+@asynccontextmanager
+async def lifespan(_: FastAPI):
+    # Fit the TF-IDF model at start-up so the first /analyze request doesn't pay for training;
+    # skipped for the modes that never use it.
+    if DETECTOR_MODE in ("tfidf", "hybrid"):
+        get_tfidf_detector()
+    yield
+
+
 app = FastAPI(
     title="LLM Security Gateway",
     version="1.0.0",
     description="Screens prompts for injection attacks and PII before they reach an LLM, and returns ALLOW, MASK or BLOCK.",
+    lifespan=lifespan,
 )
 
 BENCHMARK_DIR = Path(__file__).resolve().parent / "benchmarks"

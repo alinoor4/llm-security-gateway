@@ -184,7 +184,7 @@ Two checks: an audit on the benign dataset prompts, and a small synthetic labele
 - Heuristic rules were written with the dataset visible, so their numbers are not clean held-out estimates. Only TF-IDF and the threshold are restricted to train.
 - Base64 payloads and translated or non-Latin-script attacks are not detected.
 - PII sanity set is synthetic and small. NER-based PII detection is English-only; names are masked only next to another PII entity.
-- Latency depends on the machine (see Setup); the first request after start-up also pays the one-off TF-IDF fit.
+- Latency depends on the machine (see Setup). The TF-IDF model is fitted at start-up, so start-up is slower and the first request is not.
 - `/metrics` counters are in memory, per process, and reset on restart.
 - No authentication, rate limiting or request-body size limit, and `MAX_INPUT_CHARS` is checked after the body is read. Put a proxy or API gateway in front for anything beyond a demo.
 

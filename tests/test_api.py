@@ -9,6 +9,7 @@ from unittest.mock import patch
 from fastapi.testclient import TestClient
 from presidio_analyzer import RecognizerResult
 
+import app as app_module
 import config
 from app import app
 from detectors import detect_injection_hybrid
@@ -129,6 +130,19 @@ class TestLogging(unittest.TestCase):
         body = client.get("/metrics").json()
         self.assertEqual(set(body), {"total_requests", "average_latency", "decisions"})
         self.assertGreaterEqual(body["decisions"]["BLOCK"], 1)
+
+
+class TestStartup(unittest.TestCase):
+    def test_tfidf_is_fitted_at_startup_only_for_modes_that_use_it(self) -> None:
+        # app.py reads DETECTOR_MODE and get_tfidf_detector from its own namespace, so patch them there.
+        for mode, fits in (("hybrid", 1), ("tfidf", 1), ("heuristic", 0), ("keyword", 0)):
+            with self.subTest(mode=mode):
+                with patch.object(app_module, "DETECTOR_MODE", mode), patch.object(
+                    app_module, "get_tfidf_detector"
+                ) as fit:
+                    with TestClient(app):  # entering the context runs the lifespan; the module-level client doesn't
+                        pass
+                self.assertEqual(fit.call_count, fits)
 
 
 if __name__ == "__main__":
