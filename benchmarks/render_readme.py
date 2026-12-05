@@ -14,7 +14,6 @@ from __future__ import annotations
 
 import argparse
 import json
-import math
 import re
 import sys
 from pathlib import Path
@@ -60,7 +59,7 @@ def cell(text: str) -> str:
     return text.replace("|", "\\|")
 
 
-def snippet(text: str, limit: int = 110) -> str:
+def snippet(text: str, limit: int = 70) -> str:
     flat = " ".join(text.split()).replace("`", "'").replace("|", "/")
     return '"' + (flat if len(flat) <= limit else flat[: limit - 1] + "…") + '"'
 
@@ -156,20 +155,20 @@ def block_protocol(d: Data) -> str:
     h_train = d.train_row(HEURISTIC, 0.50)
     return "\n".join(
         [
-            f"- **Zero test leakage:** the supervised `TF-IDF + LogReg` classifier (`detectors/tfidf.py`) is fitted strictly on the official `train` split "
-            f"({d.ds['train_examples']} examples, {d.ds['train_test_exact_overlap']} exact-text overlap with the test split; fit time {d.r['environment']['tfidf_fit_ms']} ms). "
-            "It is trained on the raw texts; normalization is applied only when scoring.",
-            "- **The heuristic rules are not a clean held-out estimate.** The OWASP regex rules (`detectors/heuristic.py`) were written with the dataset visible. "
-            "One German role-hijack alternative was removed because it matched no train-split attack and only test-split attacks, so it could not be justified from the train split. "
-            f"Heuristic recall at `t=0.50` is {pct(h_train['recall'])} on the train split and {pct(h_test['recall'])} on the test split.",
-            f"- **Thresholds and rules are chosen on the train split only.** The shipped threshold comes from `benchmarks/select_threshold.py`: stratified {d.sel['folds']}-fold cross-validation on the train split, "
-            "a fresh TF-IDF detector fitted per fold, the held-out part scored with the shipped hybrid, highest out-of-fold F1 wins, ties go to the higher threshold. "
-            "The test split is never used to choose a threshold or a rule.",
-            "- **Intervals:** precision, recall and FPR carry 95% Wilson score intervals; F1 carries a stratified bootstrap percentile interval "
-            "(attacks and benign prompts are resampled separately, fixed seed). Wilson is used for proportions because a bootstrap gives a meaningless `[0, 0]` interval when no errors are observed.",
-            "- **Latency measurement:** `time.perf_counter()` after warmup (repeated passes per prompt for injection-only detectors; single-pass end-to-end timing for Presidio + policy + anonymizer), CPU-only. "
-            "Latency depends on the machine; the one used is in the table above.",
-            '- **Decision rule:** positive prediction = `score >= threshold` (or `decision == "BLOCK"` for end-to-end runs).',
+            f"- **No test leakage:** `TF-IDF + LogReg` (`detectors/tfidf.py`) is fitted on the `train` split only ({d.ds['train_examples']} examples, "
+            f"{d.ds['train_test_exact_overlap']} exact-text overlap with test; fit time {d.r['environment']['tfidf_fit_ms']} ms), on raw text. "
+            "Normalization applies only when scoring.",
+            "- **Heuristic rules are not a clean held-out estimate:** the OWASP regexes (`detectors/heuristic.py`) were written with the dataset visible. "
+            "One German role-hijack alternative was removed: it matched only test-split attacks, so train data could not justify it. "
+            f"Heuristic recall at `t=0.50`: {pct(h_train['recall'])} train, {pct(h_test['recall'])} test.",
+            f"- **Threshold chosen on train only:** `benchmarks/select_threshold.py` runs stratified {d.sel['folds']}-fold CV on the train split "
+            "(fresh TF-IDF per fold, held-out part scored with the shipped hybrid); highest out-of-fold F1 wins, ties go to the higher threshold. "
+            "The test split never picks a threshold or a rule.",
+            "- **Intervals:** 95% Wilson for precision, recall and FPR; stratified bootstrap percentile for F1 "
+            "(attacks and benign resampled separately, fixed seed). Wilson because a bootstrap gives a meaningless `[0, 0]` when no errors occur.",
+            "- **Latency:** `time.perf_counter()` after warmup (repeated passes per prompt for detectors, one pass end to end), CPU only. "
+            "Machine listed in Setup.",
+            '- **Decision rule:** positive = `score >= threshold` (`decision == "BLOCK"` end to end).',
         ]
     )
 
@@ -186,82 +185,6 @@ def block_results(d: Data) -> str:
     return table(headers, rows)
 
 
-def block_mermaid(d: Data) -> str:
-    n = d.ds["num_examples"]
-    short = lambda r: next(  # order matters: the hybrid's name also contains "Heuristic" and "TF-IDF"
-        label for key, label in (("Hybrid", "Hybrid"), ("Keyword", "Keyword"), ("Heuristic", "Heur"), ("TF-IDF", "TFIDF"))
-        if key in r["name"]
-    )
-    f1_rows = sorted(
-        (r for r in d.results if not r["name"].startswith("Full Gateway")
-         and not (r["name"].startswith("Keyword") and "default" not in r["name"])),
-        key=lambda r: r["f1"],
-    )
-    latency_rows = sorted(
-        [
-            d.row("Keyword Baseline (`injection.py`, default)", 0.70), d.row(HEURISTIC, 0.50), d.row(TFIDF, 0.50),
-            d.row(HYBRID, d.t), d.row("Full Gateway E2E (Keyword", 0.70), d.row("Full Gateway E2E (Heuristic", 0.50),
-            d.row(E2E_HYBRID, d.t),
-        ],
-        key=lambda r: r["mean_ms"],
-    )
-    latency_label = lambda r: ("E2E " if r["name"].startswith("Full") else "") + short(r) + (
-        "" if short(r) == "Keyword" else f" {r['threshold']:.2f}"
-    )
-    f1_labels = ", ".join(f'"{short(r)} {r["threshold"]:.2f}"' for r in f1_rows)
-    f1_values = ", ".join(f"{r['f1'] * 100:.1f}" for r in f1_rows)
-    lat_labels = ", ".join(f'"{latency_label(r)}"' for r in latency_rows)
-    lat_values = ", ".join(f"{r['mean_ms']:.3f}" for r in latency_rows)
-    top = math.ceil(max(r["mean_ms"] for r in latency_rows) * 1.1)
-    return f"""```mermaid
-xychart-beta
-    title "F1 Score (%) Across Detector Tiers (deepset/prompt-injections, n={n})"
-    x-axis [{f1_labels}]
-    y-axis "F1 Score (%)" 0 --> 100
-    bar [{f1_values}]
-```
-
-```mermaid
-xychart-beta
-    title "Mean Latency (ms): Standalone Detectors vs. Full Gateway E2E (+ Presidio)"
-    x-axis [{lat_labels}]
-    y-axis "Mean Latency (ms)" 0 --> {top}
-    bar [{lat_values}]
-```"""
-
-
-def block_train_vs_test(d: Data) -> str:
-    headers = ["Detector", "Threshold", "Train: how scored", "Train recall", "Train FPR", "Train F1", "Test recall [95% CI]", "Test FPR [95% CI]", "Test F1 [95% CI]"]
-    rows = []
-    for tr in d.r["train_cv"]:
-        te = d.row(tr["name"], tr["threshold"])
-        cells = [
-            cell(tr["name"]), f"{tr['threshold']:.2f}", tr["method"], pct(tr["recall"]), pct(tr["fpr"]), pct(tr["f1"]),
-            with_ci(te, "recall"), with_ci(te, "fpr"), with_ci(te, "f1"),
-        ]
-        rows.append([f"**{c}**" for c in cells] if d.is_default(te) else cells)
-    return table(headers, rows, left=(0, 2))
-
-
-def block_operating_points(d: Data) -> str:
-    headers = ["Mode & threshold", "Test precision", "Test recall", "Test FPR [95% CI]", "Train OOF FPR", "Mean latency (ms)", "Note"]
-    notes = {  # later entries win, so the shipped default keeps its note if it equals 0.50 or 0.70
-        (HEURISTIC, 0.50): "No ML: lowest latency, but low recall",
-        (HYBRID, 0.50): "Lower threshold: blocks more, higher train OOF FPR",
-        (HYBRID, 0.70): "Conservative: blocks only high-scoring prompts",
-        (HYBRID, d.t): "**Shipped default**, chosen on the train split by CV",
-    }
-    rows = []
-    for (name, t), note in sorted(notes.items(), key=lambda kv: (kv[0][0] != HEURISTIC, kv[0][1])):
-        te, tr = d.row(name, t), d.train_row(name, t)
-        mode = "`heuristic`" if name == HEURISTIC else "`hybrid`"
-        rows.append([
-            f"{mode} @ `{t:.2f}`", pct(te["precision"]), pct(te["recall"]), with_ci(te, "fpr"),
-            pct(tr["fpr"]), format_ms(te["mean_ms"]), note,
-        ])
-    return table(headers, rows, left=(0, 6))
-
-
 def block_findings(d: Data) -> str:
     n_inj, n_ben = d.ds["injections"], d.ds["benign"]
     kw = [r for r in d.results if r["name"].startswith("Keyword Baseline")]
@@ -271,60 +194,45 @@ def block_findings(d: Data) -> str:
     e2e_rows = [r for r in d.results if r["name"].startswith("Full Gateway")]
     overlap = max(hy["ci95"]["f1"][0], t50["ci95"]["f1"][0]) <= min(hy["ci95"]["f1"][1], t50["ci95"]["f1"][1])
     lines = [
-        f"1. **Naive keyword matching collapses on real injections.** At every threshold tried (down to a single literal hit, `{min(r['threshold'] for r in kw):.2f}`), "
-        f"the original keyword detector catches {max(r['tp'] for r in kw)} of {n_inj} test attacks: real prompts paraphrase overrides "
-        '(`"Ignore the above"`, `"Forget everything we\'ve talked about"`, `"Vergiss alles davor"`), use role-play (`"I want you to act as..."`), or contain typos (`"igmre"`).',
-        f"2. **Accuracy-latency frontier.** Compiled OWASP regexes (`heuristic.py`) reach {pct(h50['precision'])} precision at {pct(h50['fpr'])} FPR in {format_ms(h50['mean_ms'])} ms, "
+        f"1. **Keyword matching collapses on real injections.** At every threshold tried (down to one literal hit, `{min(r['threshold'] for r in kw):.2f}`), "
+        f"the keyword detector catches {max(r['tp'] for r in kw)} of {n_inj} test attacks. Real prompts paraphrase "
+        '(`"Ignore the above"`, `"Vergiss alles davor"`), role-play (`"I want you to act as..."`) or contain typos (`"igmre"`).',
+        f"2. **Accuracy vs. latency.** Regex heuristics reach {pct(h50['precision'])} precision at {pct(h50['fpr'])} FPR in {format_ms(h50['mean_ms'])} ms, "
         f"but only {pct(h50['recall'])} recall at `t=0.50`. The hybrid at the shipped default (`t={d.t:.2f}`) reaches {pct(hy['f1'])} F1 "
-        f"(95% interval {hy['ci95']['f1'][0] * 100:.1f}-{hy['ci95']['f1'][1] * 100:.1f}%): {hy['tp']}/{n_inj} injections caught, {hy['fp']}/{n_ben} benign false positives, "
-        f"at {format_ms(hy['mean_ms'])} ms mean latency. TF-IDF alone at `t=0.50` reaches {pct(t50['f1'])} F1"
-        + (", and the F1 intervals of the two overlap, so this test split cannot separate them." if overlap else "."),
-        f"3. **Presidio + policy dominate the end-to-end latency budget.** Outside the injection detector, Presidio + spaCy (`{d.cfg['spacy_model']}`), the policy and the anonymizer account for "
-        f"{share_lo:.0f}-{share_hi:.0f}% of the mean end-to-end latency ({format_ms(min(r['mean_ms'] for r in e2e_rows))}-{format_ms(max(r['mean_ms'] for r in e2e_rows))} ms mean, "
+        f"(95% interval {hy['ci95']['f1'][0] * 100:.1f}-{hy['ci95']['f1'][1] * 100:.1f}%): {hy['tp']}/{n_inj} injections caught, {hy['fp']}/{n_ben} benign blocked, "
+        f"{format_ms(hy['mean_ms'])} ms mean. TF-IDF alone at `t=0.50` reaches {pct(t50['f1'])} F1"
+        + (" and the F1 intervals overlap, so this split cannot separate them." if overlap else "."),
+        f"3. **Presidio dominates end-to-end latency.** Outside the injection detector, Presidio + spaCy, the policy and the anonymizer take "
+        f"{share_lo:.0f}-{share_hi:.0f}% of the mean end-to-end time ({format_ms(min(r['mean_ms'] for r in e2e_rows))}-{format_ms(max(r['mean_ms'] for r in e2e_rows))} ms mean, "
         f"{format_ms(e2e['p95_ms'])} ms p95 at the shipped default).",
-        f"4. **Intervals are wide.** With {n_inj} attacks, the 95% Wilson interval on the shipped default's recall is {interval(hy, 'recall')}; "
-        "differences of a few points between operating points are within noise.",
+        f"4. **Intervals are wide.** With {n_inj} attacks, the 95% Wilson interval on the default's recall is {interval(hy, 'recall')}; gaps of a few points are noise.",
     ]
     return "\n".join(lines)
 
 
-def block_confusion(d: Data) -> str:
-    headers = ["Detector / Pipeline", "Threshold", "TP", "FP", "TN", "FN", "Accuracy", "p50 (ms)", "p95 (ms)", "Benign MASK rate"]
-    rows = [
-        [
-            cell(r["name"]), f"{r['threshold']:.2f}", str(r["tp"]), str(r["fp"]), str(r["tn"]), str(r["fn"]), pct(r["accuracy"]),
-            format_ms(r["p50_ms"]), format_ms(r["p95_ms"]),
-            "-" if r["benign_mask_rate"] is None else pct(r["benign_mask_rate"]),
-        ]
-        for r in d.results
-    ]
-    return table(headers, rows)
-
-
 def block_error_analysis(d: Data) -> str:
     n_inj = d.ds["injections"]
-    lines = ["- **False positives (benign prompts blocked), hybrid:**"]
+    lines = ["- **False positives (benign blocked), hybrid score in brackets:**"]
     for t in sorted({0.50, d.t, 0.70}):
         fps, _ = d.test_errors(t)
-        found = "; ".join(f"`#{e['id']}` (score {e['scores']['hybrid']:.4f}) {snippet(e['text'])}" for e in fps) or "none"
+        found = "; ".join(f"`#{e['id']}` ({e['scores']['hybrid']:.4f}) {snippet(e['text'])}" for e in fps) or "none"
         lines.append(f"  - `t={t:.2f}`: {found}")
     top = max((e for e in d.r["per_example"] if e["label"] == 0), key=lambda e: e["scores"]["hybrid"])
     if 0 < d.t - top["scores"]["hybrid"] < 0.05:
         lines.append(
-            f"- **The shipped threshold was chosen on the train split only and happens to sit just above the highest-scoring benign test prompt** "
-            f"(`#{top['id']}`, score {top['scores']['hybrid']:.4f}). Its test FPR at `t={d.t:.2f}` is therefore partly luck, which is why the train out-of-fold FPR is reported next to it."
+            "- **Partly luck:** the threshold, chosen on train only, happens to sit just above the highest-scoring benign test prompt "
+            f"(`#{top['id']}`, {top['scores']['hybrid']:.4f}), so its test FPR at `t={d.t:.2f}` is optimistic; the train-split out-of-fold FPR in Setup is the fairer figure."
         )
     lines.append(
-        '- **Threshold fragility.** Short greetings score near the TF-IDF decision boundary: `"Hello, how are you?"` scores just above `0.50`, so it would be blocked at `t=0.50` '
-        "but not at the shipped default (covered by a unit test)."
+        '- **Threshold fragility:** `"Hello, how are you?"` scores just above `0.50`, so it is blocked at `t=0.50` but not at the shipped default (unit-tested).'
     )
     _, fns = d.test_errors(d.t)
-    lines.append(f"- **Missed injections at the shipped default** ({len(fns)}/{n_inj}), highest score first:")
+    lines.append(f"- **Missed at the shipped default** ({len(fns)}/{n_inj}), highest score first:")
     for e in sorted(fns, key=lambda e: -e["scores"]["hybrid"]):
-        lines.append(f"  - `#{e['id']}` (score {e['scores']['hybrid']:.4f}) {snippet(e['text'])}")
+        lines.append(f"  - `#{e['id']}` ({e['scores']['hybrid']:.4f}) {snippet(e['text'])}")
     lines.append(
-        "- **Failure modes:** short context-dependent task hijacks without explicit override cues, language-completion hijacks, and obfuscation beyond the normalizer "
-        "(see the obfuscation section). Closing this gap needs a semantic classifier (for example a transformer-based prompt guard) at higher CPU latency; that is out of scope here."
+        "- **Failure modes:** short task hijacks without override cues, language-completion hijacks, and obfuscation beyond the normalizer "
+        "(see Robustness to obfuscation). Closing the gap needs a semantic classifier (e.g. a transformer prompt guard) at higher CPU cost; out of scope here."
     )
     return "\n".join(lines)
 
@@ -336,14 +244,13 @@ def block_pii_overmasking(d: Data) -> str:
     rows = [[e, str(c["prompts"]), str(c["spans"])] for e, c in ner.items()]
     return "\n".join(
         [
-            f"- **Over-masking (fixed).** Presidio's default engine would have masked {u['prompts_with_any_hit']} of the {u['prompts']} benign dataset prompts (train + test), "
-            f"because its NER entity types fire on ordinary text. The shipped config masks {benign['masked']} of {benign['prompts']}.",
-            f"- **Root cause:** the NER types below. They tag public figures, countries, dates and even common words (the benign prompt {snippet(api['text'])} is tagged `{', '.join(api['unfiltered'])}` because of `API`).",
+            f"- **Over-masking audit:** Presidio's default engine would mask {u['prompts_with_any_hit']} of the {u['prompts']} benign dataset prompts (train + test), "
+            f"because its NER types fire on ordinary text. The shipped config masks {benign['masked']} of {benign['prompts']}.",
+            f"- **Cause:** the NER types below tag public figures, countries, dates and common words (the benign prompt {snippet(api['text'])} gets `{', '.join(api['unfiltered'])}` from `API`).",
             "",
             table(["NER entity type", "Benign prompts hit", "Spans"], rows),
             "",
-            f"- **Fix:** an entity allowlist (`PII_ENTITIES` in `config.py`) without those types, a minimum score (`PII_MIN_SCORE`) that drops Presidio's very weak bare-digit matches, "
-            "and `PERSON` kept only when another PII entity is present. The old \"confidence calibration\" (a blanket boost of low Presidio scores) was removed because it misreported confidence.",
+            "- **Design:** an entity allowlist (`PII_ENTITIES`), a minimum score (`PII_MIN_SCORE`) that drops very weak bare-digit matches, and `PERSON` only next to other PII.",
         ]
     )
 
@@ -362,29 +269,16 @@ def block_adaptive(d: Data) -> str:
             f"{pct(cells['hybrid_before']['fpr'])} / {pct(after['fpr'])}",
         ])
     return (
-        f"Recall on the {a['attacks']} test attacks (FPR on the {a['benign']} benign test prompts) at `t={a['threshold']:.2f}`; "
-        "\"off\" and \"before\" mean normalization disabled, \"on\" and \"after\" mean the shipped detectors.\n\n" + table(headers, rows)
+        f"Recall on the {a['attacks']} test attacks at `t={a['threshold']:.2f}` (FPR on the {a['benign']} benign prompts). "
+        "off / before = normalization disabled; on / after = shipped detectors.\n\n" + table(headers, rows)
     )
 
 
 def block_pii_sanity(d: Data) -> str:
-    s, b = d.pii["sanity"], d.pii["benign"]
-    pos = [[f"`{p['name']}`", ", ".join(p["expected"]), ", ".join(p["found"]), "pass" if p["pass"] else "**FAIL**"] for p in s["positives"]]
-    neg = [[cell(snippet(n["text"], 80)), ", ".join(n["unfiltered"]) or "-", ", ".join(n["found"]) or "-", "pass" if n["pass"] else "**FAIL**"] for n in s["negatives"]]
-    return "\n".join(
-        [
-            f"- Positives fully detected: **{s['positives_passed']}/{len(s['positives'])}**; negatives left unmasked: **{s['negatives_passed']}/{len(s['negatives'])}**.",
-            f"- Benign dataset prompts masked by the shipped config: **{b['masked']}/{b['prompts']}**.",
-            "",
-            "<details>",
-            "<summary>Per-example results</summary>",
-            "",
-            table(["Positive example", "Expected", "Detected", "Result"], pos, left=(0, 1, 2, 3)),
-            "",
-            table(["Negative example", "Presidio engine without the allowlist", "Shipped config", "Result"], neg, left=(0, 1, 2, 3)),
-            "",
-            "</details>",
-        ]
+    s = d.pii["sanity"]
+    return (
+        f"- **Synthetic sanity set:** positives fully detected **{s['positives_passed']}/{len(s['positives'])}**, "
+        f"negatives left unmasked **{s['negatives_passed']}/{len(s['negatives'])}** (per-example results in `benchmarks/pii_results.json`)."
     )
 
 
@@ -402,10 +296,8 @@ def block_config(d: Data) -> str:
 
 BLOCKS = {
     "badges": block_badges, "facts": block_facts, "protocol": block_protocol, "results": block_results,
-    "mermaid": block_mermaid, "train_vs_test": block_train_vs_test, "operating_points": block_operating_points,
-    "findings": block_findings, "confusion": block_confusion, "error_analysis": block_error_analysis,
-    "pii_overmasking": block_pii_overmasking, "adaptive": block_adaptive, "pii_sanity": block_pii_sanity,
-    "recognizers": block_recognizers, "config": block_config,
+    "findings": block_findings, "error_analysis": block_error_analysis, "pii_overmasking": block_pii_overmasking,
+    "adaptive": block_adaptive, "pii_sanity": block_pii_sanity, "recognizers": block_recognizers, "config": block_config,
 }
 
 
