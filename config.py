@@ -1,6 +1,7 @@
-INJECTION_THRESHOLD = 0.7
-LOW_THRESHOLD = 0.3
-DETECTOR_MODE = "heuristic"  # "keyword", "heuristic", "tfidf", or "hybrid"
+DETECTOR_MODE = "hybrid"  # "keyword", "heuristic", "tfidf", or "hybrid"
+# Chosen by 5-fold CV on the train split only; see benchmarks/threshold_selection.json
+# (python benchmarks/select_threshold.py). Score at or above this -> BLOCK.
+INJECTION_THRESHOLD = 0.55
 
 ENABLE_LOGGING = True
 MAX_INPUT_CHARS = 20_000  # the longest dataset prompt is 4,545 characters
