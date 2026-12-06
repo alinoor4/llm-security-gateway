@@ -118,11 +118,15 @@ class TestDecisions(unittest.TestCase):
         )
         prev_end = 0
         for ent in entities:
-            self.assertEqual(set(ent), {"entity_type", "start", "end", "score", "text"})
+            self.assertEqual(set(ent), {"entity_type", "start", "end", "score"})
             self.assertGreaterEqual(ent["start"], prev_end)
             self.assertGreater(ent["end"], ent["start"])
-            self.assertEqual(ent["text"], text[ent["start"] : ent["end"]])
             prev_end = ent["end"]
+        # Offsets point at the right spans, and the response never repeats the matched text.
+        spans = {ent["entity_type"]: text[ent["start"] : ent["end"]] for ent in entities}
+        self.assertEqual(spans["API_KEY"], key)
+        self.assertEqual(spans["EMAIL_ADDRESS"], "sara.ali@example.com")
+        self.assertNotIn(key, resp.text)
 
 
 class TestLogging(unittest.TestCase):

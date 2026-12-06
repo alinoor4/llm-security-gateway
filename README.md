@@ -9,7 +9,7 @@
 
 FastAPI gateway that screens LLM inputs: it scores prompt injection, masks PII with Microsoft Presidio, and returns `ALLOW`, `MASK` or `BLOCK`. Evaluated on the public `deepset/prompt-injections` dataset; the benchmark numbers below are generated from `benchmarks/*.json`.
 
-**Live demo:** [llm-security-gateway-44p5.onrender.com](https://llm-security-gateway-44p5.onrender.com/) (benchmark dashboard; API docs at [`/docs`](https://llm-security-gateway-44p5.onrender.com/docs)). Free Render instance, no authentication: don't send real secrets or personal data. The first request after idle is slow.
+**Live demo:** [llm-security-gateway-44p5.onrender.com](https://llm-security-gateway-44p5.onrender.com/) (playground and benchmark dashboard; API docs at [`/docs`](https://llm-security-gateway-44p5.onrender.com/docs)). Free Render instance, no authentication: don't send real secrets or personal data. The first request after idle is slow.
 
 ## How it works
 
@@ -207,9 +207,9 @@ Serves on `http://127.0.0.1:8000`: `/` is the dashboard, `/docs` the API docs. `
 
 | Endpoint | Description |
 |---|---|
-| `POST /analyze` | Body `{"input_text": "..."}`; returns `decision`, `injection_score`, `pii_detected`, `output`, `latency` (seconds). Input must be non-empty and at most `MAX_INPUT_CHARS` characters; violations, or input in a query parameter, get `422`. Prompts never appear in URLs or access logs. |
+| `POST /analyze` | Body `{"input_text": "..."}`; returns `decision`, `injection_score`, `pii_detected`, `pii_entities` (`entity_type`, `start`, `end`, `score`), `output`, `latency` (seconds). Input must be non-empty and at most `MAX_INPUT_CHARS` characters; violations, or input in a query parameter, get `422`. Prompts never appear in URLs or access logs. |
 | `GET /metrics` | In-memory `total_requests`, `average_latency` and per-decision counts. Never stores prompt text; honours `ENABLE_LOGGING`. |
-| `GET /`, `GET /benchmark` | Benchmark dashboard. |
+| `GET /`, `GET /benchmark` | Playground and benchmark dashboard. |
 | `GET /benchmark/results` | Raw `benchmarks/results.json`. |
 | `GET /docs` | Swagger UI. |
 

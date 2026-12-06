@@ -2436,18 +2436,20 @@ DASHBOARD_TEMPLATE = r"""<!DOCTYPE html>
       return;
     }
 
+    // start/end are Python code-point offsets; JS string indices count an emoji as two.
+    const chars = Array.from(inputText);
     let html = "";
     let cursor = 0;
     entities.forEach(ent => {
       if (ent.start > cursor) {
-        html += `<span>${escapeHtml(inputText.slice(cursor, ent.start))}</span>`;
+        html += `<span>${escapeHtml(chars.slice(cursor, ent.start).join(""))}</span>`;
       }
-      const rawSlice = inputText.slice(ent.start, ent.end);
+      const rawSlice = chars.slice(ent.start, ent.end).join("");
       html += `<span class="diff-mask"><del class="diff-orig">${escapeHtml(rawSlice)}</del><span class="diff-arrow" aria-hidden="true">&rarr;</span><span class="diff-tag">&lt;${escapeHtml(ent.entity_type)}&gt;</span></span>`;
       cursor = Math.max(cursor, ent.end);
     });
-    if (cursor < inputText.length) {
-      html += `<span>${escapeHtml(inputText.slice(cursor))}</span>`;
+    if (cursor < chars.length) {
+      html += `<span>${escapeHtml(chars.slice(cursor).join(""))}</span>`;
     }
     diffView.innerHTML = `<div class="diff-text">${html}</div>`;
   }
@@ -2460,6 +2462,7 @@ DASHBOARD_TEMPLATE = r"""<!DOCTYPE html>
     const unmaskedList = document.getElementById("pg-unmasked-list");
     const unmaskedDot = document.getElementById("pg-unmasked-dot");
 
+    const chars = Array.from(inputText);
     maskedCount.textContent = String(entities.length);
     if (!entities.length) {
       maskedList.innerHTML = `<div class="list-empty">No allowlisted PII spans matched.</div>`;
@@ -2469,7 +2472,7 @@ DASHBOARD_TEMPLATE = r"""<!DOCTYPE html>
         <li class="row-item">
           <div class="row-item-main">
             <span class="badge b-mask">&lt;${escapeHtml(ent.entity_type)}&gt;</span>
-            <span class="row-item-text">${escapeHtml(ent.text)}</span>
+            <span class="row-item-text">${escapeHtml(chars.slice(ent.start, ent.end).join(""))}</span>
           </div>
           <span class="row-item-meta">[${ent.start}:${ent.end}] · ${Number(ent.score).toFixed(2)}${blockedSuffix}</span>
         </li>
@@ -2488,14 +2491,14 @@ DASHBOARD_TEMPLATE = r"""<!DOCTYPE html>
     let cursor = 0;
     entities.forEach(ent => {
       if (ent.start > cursor) {
-        const piece = inputText.slice(cursor, ent.start);
+        const piece = chars.slice(cursor, ent.start).join("");
         if (piece.trim().length > 0) segments.push({ text: piece, start: cursor, end: ent.start });
       }
       cursor = Math.max(cursor, ent.end);
     });
-    if (cursor < inputText.length) {
-      const tail = inputText.slice(cursor);
-      if (tail.trim().length > 0) segments.push({ text: tail, start: cursor, end: inputText.length });
+    if (cursor < chars.length) {
+      const tail = chars.slice(cursor).join("");
+      if (tail.trim().length > 0) segments.push({ text: tail, start: cursor, end: chars.length });
     }
 
     unmaskedCount.textContent = String(segments.length);

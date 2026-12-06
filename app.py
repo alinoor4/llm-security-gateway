@@ -47,7 +47,7 @@ FAVICON_SVG = (
 )
 
 
-def _serialize_pii_entities(text: str, pii_results) -> list[dict]:
+def _serialize_pii_entities(pii_results) -> list[dict]:
     """Resolve overlapping Presidio spans into sorted, non-overlapping entity dicts."""
     if not pii_results:
         return []
@@ -96,7 +96,6 @@ def _serialize_pii_entities(text: str, pii_results) -> list[dict]:
             "start": item["start"],
             "end": item["end"],
             "score": round(float(item["score"]), 4),
-            "text": text[item["start"]:item["end"]],
         }
         for item in kept
     ]
@@ -135,7 +134,7 @@ def analyze(request: AnalyzeRequest):
         "decision": decision,
         "injection_score": injection_score,
         "pii_detected": len(pii_results),
-        "pii_entities": _serialize_pii_entities(input_text, pii_results),
+        "pii_entities": _serialize_pii_entities(pii_results),
         "output": output,
         "latency": latency,
     }
