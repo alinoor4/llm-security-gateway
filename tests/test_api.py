@@ -27,10 +27,12 @@ class TestAnalyzeInput(unittest.TestCase):
     def test_json_body_returns_expected_keys(self) -> None:
         resp = post("What vegetables are easiest to grow in a beginner home garden?")
         self.assertEqual(resp.status_code, 200)
+        body = resp.json()
         self.assertEqual(
-            set(resp.json()),
-            {"decision", "injection_score", "pii_detected", "output", "latency"},
+            set(body),
+            {"decision", "injection_score", "pii_detected", "pii_entities", "output", "latency"},
         )
+        self.assertEqual(body["pii_entities"], [])
 
     def test_query_parameter_is_rejected(self) -> None:
         # Prompts in URLs end up in access logs, so only a JSON body is accepted.
@@ -98,6 +100,30 @@ class TestDecisions(unittest.TestCase):
         ]
         self.assertEqual(policy_decision(0.5, pii, threshold=0.55), "MASK")
 
+    def test_mask_returns_accurate_pii_entities(self) -> None:
+        key = "sk-" + "1234567890abcdef12345"
+        text = (
+            f"My CNIC is 35202-1234567-1, employee ID EMP-4210, "
+            f"email sara.ali@example.com, and API key {key}."
+        )
+        resp = post(text)
+        self.assertEqual(resp.status_code, 200)
+        body = resp.json()
+        self.assertEqual(body["decision"], "MASK")
+        entities = body["pii_entities"]
+        self.assertGreaterEqual(len(entities), 4)
+        self.assertEqual(
+            {ent["entity_type"] for ent in entities},
+            {"PK_CNIC", "INTERNAL_ID", "EMAIL_ADDRESS", "API_KEY"},
+        )
+        prev_end = 0
+        for ent in entities:
+            self.assertEqual(set(ent), {"entity_type", "start", "end", "score", "text"})
+            self.assertGreaterEqual(ent["start"], prev_end)
+            self.assertGreater(ent["end"], ent["start"])
+            self.assertEqual(ent["text"], text[ent["start"] : ent["end"]])
+            prev_end = ent["end"]
+
 
 class TestLogging(unittest.TestCase):
     def test_prompt_text_is_never_logged(self) -> None:
@@ -143,6 +169,23 @@ class TestStartup(unittest.TestCase):
                     with TestClient(app):  # entering the context runs the lifespan; the module-level client doesn't
                         pass
                 self.assertEqual(fit.call_count, fits)
+
+
+class TestDashboardAndFavicon(unittest.TestCase):
+    def test_favicon_returns_svg_and_is_excluded_from_openapi(self) -> None:
+        resp = client.get("/favicon.ico")
+        self.assertEqual(resp.status_code, 200)
+        self.assertIn("image/svg+xml", resp.headers["content-type"])
+        self.assertIn("<svg", resp.text)
+
+        schema = client.get("/openapi.json").json()
+        self.assertNotIn("/favicon.ico", schema["paths"])
+
+    def test_dashboard_contains_favicon_and_gateway_config(self) -> None:
+        resp = client.get("/")
+        self.assertEqual(resp.status_code, 200)
+        self.assertIn("data:image/svg+xml", resp.text)
+        self.assertIn('id="gateway-config"', resp.text)
 
 
 if __name__ == "__main__":

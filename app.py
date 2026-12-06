@@ -1,6 +1,6 @@
 from contextlib import asynccontextmanager
 from fastapi import FastAPI
-from fastapi.responses import FileResponse, JSONResponse
+from fastapi.responses import FileResponse, JSONResponse, Response
 import json
 from pathlib import Path
 import time
@@ -36,6 +36,71 @@ BENCHMARK_DIR = Path(__file__).resolve().parent / "benchmarks"
 DASHBOARD_PATH = BENCHMARK_DIR / "dashboard.html"
 RESULTS_PATH = BENCHMARK_DIR / "results.json"
 
+FAVICON_SVG = (
+    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">'
+    '<rect width="32" height="32" rx="7" fill="#18181b"/>'
+    '<path d="M16 6l8 3.2v6.3c0 5.1-3.4 9.5-8 10.9-4.6-1.4-8-5.8-8-10.9V9.2L16 6z" '
+    'fill="none" stroke="#fafafa" stroke-width="2" stroke-linejoin="round"/>'
+    '<path d="M12.8 16.2l2.1 2.1 4.4-4.6" fill="none" stroke="#fafafa" '
+    'stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>'
+    "</svg>"
+)
+
+
+def _serialize_pii_entities(text: str, pii_results) -> list[dict]:
+    """Resolve overlapping Presidio spans into sorted, non-overlapping entity dicts."""
+    if not pii_results:
+        return []
+
+    by_type: dict[str, list] = {}
+    for res in pii_results:
+        by_type.setdefault(res.entity_type, []).append(res)
+
+    merged: list[dict] = []
+    for entity_type, group in by_type.items():
+        group.sort(key=lambda r: (r.start, r.end))
+        current = {
+            "entity_type": entity_type,
+            "start": int(group[0].start),
+            "end": int(group[0].end),
+            "score": float(group[0].score),
+        }
+        for res in group[1:]:
+            if int(res.start) < current["end"]:
+                current["start"] = min(current["start"], int(res.start))
+                current["end"] = max(current["end"], int(res.end))
+                current["score"] = max(current["score"], float(res.score))
+            else:
+                merged.append(current)
+                current = {
+                    "entity_type": entity_type,
+                    "start": int(res.start),
+                    "end": int(res.end),
+                    "score": float(res.score),
+                }
+        merged.append(current)
+
+    merged.sort(key=lambda item: (-item["score"], -(item["end"] - item["start"]), item["start"]))
+    kept: list[dict] = []
+    for candidate in merged:
+        if all(
+            candidate["start"] >= existing["end"] or candidate["end"] <= existing["start"]
+            for existing in kept
+        ):
+            kept.append(candidate)
+
+    kept.sort(key=lambda item: (item["start"], item["end"]))
+    return [
+        {
+            "entity_type": item["entity_type"],
+            "start": item["start"],
+            "end": item["end"],
+            "score": round(float(item["score"]), 4),
+            "text": text[item["start"]:item["end"]],
+        }
+        for item in kept
+    ]
+
 class AnalyzeRequest(BaseModel):
     input_text: str = Field(..., min_length=1, max_length=MAX_INPUT_CHARS)
 
@@ -70,9 +135,19 @@ def analyze(request: AnalyzeRequest):
         "decision": decision,
         "injection_score": injection_score,
         "pii_detected": len(pii_results),
+        "pii_entities": _serialize_pii_entities(input_text, pii_results),
         "output": output,
-        "latency": latency
+        "latency": latency,
     }
+
+
+@app.get("/favicon.ico", include_in_schema=False)
+def favicon():
+    return Response(
+        content=FAVICON_SVG,
+        media_type="image/svg+xml",
+        headers={"Cache-Control": "public, max-age=86400"},
+    )
 
 @app.get("/metrics")
 def metrics():
