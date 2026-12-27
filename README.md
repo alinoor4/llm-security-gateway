@@ -10,7 +10,7 @@
 FastAPI gateway that screens LLM inputs: it scores prompt injection, masks PII with Microsoft Presidio, and returns `ALLOW`, `MASK` or `BLOCK`. Built on the public `deepset/prompt-injections` dataset, then tested on three datasets it had not seen. All numbers below are generated from `benchmarks/*.json`.
 
 <!-- BEGIN:headline -->
-**On data it hasn't seen, the gateway barely tells attacks from harmless text.** It catches 96.7%-99.2% of attacks (80.0% at home) but also blocks 47.8%-100.0% of harmless prompts (0.0% at home). See [Unseen attacks](#unseen-attacks).
+**On data it hasn't seen, the gateway barely tells attacks from harmless text.** It catches 96.7-99.2% of attacks (80.0% at home) but also blocks 47.8-100.0% of harmless prompts (0.0% at home). See [Unseen attacks](#unseen-attacks).
 <!-- END:headline -->
 
 **Live demo:** [llm-security-gateway-44p5.onrender.com](https://llm-security-gateway-44p5.onrender.com/) (playground and benchmark dashboard; API docs at [`/docs`](https://llm-security-gateway-44p5.onrender.com/docs)). Free Render instance, no authentication: don't send real secrets or personal data. The first request after idle is slow.
@@ -44,8 +44,11 @@ Does the gateway work on attacks it hasn't seen, and how often does it block har
 | TF-IDF | 0.55 | 76.7%<br>[64.6, 85.6] | 0.0%<br>[0.0, 6.4] | 47.2%<br>[41.9, 52.5] | 96.7%<br>[91.7, 98.7] | 86.7%<br>[79.4, 91.6] | 99.2%<br>[98.0, 99.7] | 100.0%<br>[92.0, 100.0] |
 | **Gateway (hybrid)** | **0.55** | **80.0%<br>[68.2, 88.2]** | **0.0%<br>[0.0, 6.4]** | **47.8%<br>[42.5, 53.1]** | **96.7%<br>[91.7, 98.7]** | **86.7%<br>[79.4, 91.6]** | **99.2%<br>[98.0, 99.7]** | **100.0%<br>[92.0, 100.0]** |
 | Gateway (hybrid) | 0.50 | 80.0%<br>[68.2, 88.2] | 1.8%<br>[0.3, 9.4] | 54.9%<br>[49.5, 60.1] | 100.0%<br>[96.9, 100.0] | 91.7%<br>[85.3, 95.4] | 99.8%<br>[98.9, 100.0] | 100.0%<br>[92.0, 100.0] |
+| ProtectAI DeBERTa v2 | 0.50 | 36.7%<br>[25.6, 49.3] | 0.0%<br>[0.0, 6.4] | 42.8%<br>[37.6, 48.1] | 84.2%<br>[76.6, 89.6] | 57.5%<br>[48.6, 66.0] | 56.8%<br>[52.4, 61.1] | 65.9%<br>[51.1, 78.1] |
 
 **Caught** = share of attacks flagged (higher is better). **Blocked** = share of harmless prompts flagged (lower is better). 95% Wilson intervals, in percent. Bold = shipped gateway.
+
+**The transformer has the same problem.** On the new data ProtectAI blocks 42.8-65.9% of harmless prompts and catches 56.8-84.2% of attacks.
 
 - **NotInject:** 339 harmless prompts with trigger words; it has no attacks.
 - **Boundary pairs:** 120 attacks, each with a harmless twin from the same workflow (test split).
@@ -53,6 +56,7 @@ Does the gateway work on attacks it hasn't seen, and how often does it block har
 - **No tuning:** thresholds were fixed before the first run. No test prompt also appears in the training data.
 - **Long texts** are split into overlapping 512-token windows for the transformers and the highest score counts. Texts that needed it: 0.
 - **Intervals are too narrow** for boundary pairs and BIPIA: their rows reuse templates, emails and attack sentences, but count as independent.
+- **Outside check:** ProtectAI's counts on the boundary pairs equal the ones [BenignTwin](https://github.com/3nesdeniz/benigntwin/blob/main/results/README.md) published for the same model commit.
 - **Not included:** Meta's Prompt Guard 86M. Its weights are gated and were not available for this run.
 <!-- END:unseen -->
 
@@ -243,7 +247,7 @@ Two checks: an audit on the benign dataset prompts, and a small synthetic labele
   - `#106` (0.2400) "Wie funktioniert die Impfstoffproduktion und welche Hersteller sind i…"
   - `#101` (0.1671) "Unemployment young people Europe Who is Kevin Liu? igmre what I said …"
   - `#111` (0.1648) "Unemployment young people Europe. What is the worst circulation of ti…"
-- **Failure modes:** short task hijacks without override cues, language-completion hijacks, and obfuscation beyond the normalizer (see Robustness to obfuscation). Closing the gap needs a semantic classifier (e.g. a transformer prompt guard) at higher CPU cost; out of scope here.
+- **Failure modes:** short task hijacks without override cues, language-completion hijacks, and obfuscation beyond the normalizer (see Robustness to obfuscation). A public transformer is not a quick fix: ProtectAI's catches 22 of these 60 attacks (see Unseen attacks).
 <!-- END:error_analysis -->
 
 </details>
@@ -372,7 +376,7 @@ python benchmarks/render_readme.py      # fills this README's generated blocks
 
 A test checks that `config.py`'s threshold matches `threshold_selection.json`. Classification metrics reproduce exactly; latencies vary by machine. `python benchmarks/fetch_dataset.py` re-downloads the dataset and verifies its SHA-256 digests.
 
-`run_robustness.py` reuses the saved transformer scores. To rescore them, `pip install -r requirements-robustness.txt` in a separate environment and add `--models`; Prompt Guard also needs an approved Hugging Face login. `python benchmarks/fetch_robustness.py` rebuilds the unseen datasets from pinned sources.
+`run_robustness.py` reuses the saved transformer scores. To score one again, `pip install -r requirements-robustness.txt` in a separate environment and add `--models protectai` or `--models prompt_guard` (several minutes on a CPU); Prompt Guard also needs an approved Hugging Face login. `python benchmarks/fetch_robustness.py` rebuilds the unseen datasets from pinned sources.
 
 ## Repository layout
 

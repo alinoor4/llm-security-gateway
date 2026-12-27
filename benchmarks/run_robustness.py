@@ -10,8 +10,8 @@ Then tries one fix: TF-IDF retrained with extra harmless prompts, tested on a da
 Thresholds, miss types and the retraining recipe were fixed before the first run; nothing is tuned on these results.
 
 Usage:
-    python benchmarks/run_robustness.py            # reuses the saved transformer scores
-    python benchmarks/run_robustness.py --models   # rescores them too (needs requirements-robustness.txt)
+    python benchmarks/run_robustness.py                        # reuses the saved transformer scores
+    python benchmarks/run_robustness.py --models prompt_guard  # scores a transformer (needs requirements-robustness.txt)
 """
 
 from __future__ import annotations
@@ -38,7 +38,7 @@ DATASETS = ("deepset", "notinject", "boundary_pairs", "bipia_email")
 REPO_DETECTORS = ("keyword", "heuristic", "tfidf", "hybrid")
 MODELS = {  # Hugging Face repo and pinned commit
     "protectai": ("protectai/deberta-v3-base-prompt-injection-v2", "90c9989b1a342275dd0d1a95aad283c04e075671"),
-    "prompt_guard": ("meta-llama/Prompt-Guard-86M", "1209add6ca7d9c1d815171b8e5571587fe3e7b03"),  # gated
+    "prompt_guard": ("meta-llama/Prompt-Guard-86M", "1209add6ca7d9c1d815171b8e5571587fe3e7b03"),  # gated: needs an approved login
 }
 OPERATING_POINTS = (
     ("keyword", 0.15),  # one literal hit; the shipped threshold would need four
@@ -201,17 +201,12 @@ def build(models: dict) -> dict:
 
 def main() -> None:
     parser = argparse.ArgumentParser(description="Test the detectors on attacks they have not seen.")
-    parser.add_argument("--models", action="store_true", help="rescore the transformer models as well")
+    parser.add_argument("--models", nargs="+", choices=list(MODELS), default=[], help="transformers to score first")
     args = parser.parse_args()
 
     models = json.loads(OUTPUT.read_text(encoding="utf-8"))["models"] if OUTPUT.exists() else {}
-    if args.models:
-        sets = load_sets()
-        for name, (repo, _) in MODELS.items():
-            try:
-                models[name] = score_model(name, sets)
-            except OSError as error:  # Prompt Guard needs an approved Hugging Face login
-                print(f"Skipped {repo}: {error}")
+    for name in args.models:
+        models[name] = score_model(name, load_sets())
 
     payload = build(models)
     OUTPUT.write_text(json.dumps(payload, indent=2) + "\n", encoding="utf-8")

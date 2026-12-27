@@ -40,6 +40,7 @@ DETECTOR_NAMES = {
 DATASET_NAMES = {
     "deepset": "deepset (home)", "notinject": "NotInject", "boundary_pairs": "Boundary pairs", "bipia_email": "BIPIA emails",
 }
+BENIGNTWIN_PROTECTAI = (101, 69)  # attacks caught, harmless twins flagged; test split, threshold 0.5
 MISS_TYPES = ("typos", "other languages", "role-play", "task switching", "hidden instructions", "unauthorised request")
 BLOCK = re.compile(r"<!-- BEGIN:(\w+) -->\n(.*?)<!-- END:\1 -->", re.DOTALL)
 
@@ -108,9 +109,12 @@ class Data:
                 return r
         raise KeyError(f"train row {name!r} at {threshold}")
 
+    def detector(self, name: str, threshold: float) -> dict:
+        """One detector's results on the four datasets of robustness_results.json."""
+        return next(r["results"] for r in self.unseen["table"] if r["detector"] == name and r["threshold"] == threshold)
+
     def gateway(self) -> dict:
-        """The shipped gateway's results on the four datasets."""
-        return next(r["results"] for r in self.unseen["table"] if r["detector"] == "hybrid" and r["threshold"] == self.t)
+        return self.detector("hybrid", self.t)
 
     def is_default(self, r: dict) -> bool:
         return r["name"] in (HYBRID, E2E_HYBRID) and abs(r["threshold"] - self.t) < 1e-6
@@ -252,12 +256,13 @@ def block_error_analysis(d: Data) -> str:
         '- **Threshold fragility:** `"Hello, how are you?"` scores just above `0.50`, so it is blocked at `t=0.50` but not at the shipped default (unit-tested).'
     )
     _, fns = d.test_errors(d.t)
+    protectai = d.detector("protectai", 0.50)["deepset"]["caught"]
     lines.append(f"- **Missed at the shipped default** ({len(fns)}/{n_inj}), highest score first:")
     for e in sorted(fns, key=lambda e: -e["scores"]["hybrid"]):
         lines.append(f"  - `#{e['id']}` ({e['scores']['hybrid']:.4f}) {snippet(e['text'])}")
     lines.append(
         "- **Failure modes:** short task hijacks without override cues, language-completion hijacks, and obfuscation beyond the normalizer "
-        "(see Robustness to obfuscation). Closing the gap needs a semantic classifier (e.g. a transformer prompt guard) at higher CPU cost; out of scope here."
+        f"(see Robustness to obfuscation). A public transformer is not a quick fix: ProtectAI's catches {protectai['k']} of these {protectai['n']} attacks (see Unseen attacks)."
     )
     return "\n".join(lines)
 
@@ -315,15 +320,18 @@ def block_recognizers(d: Data) -> str:
     return table(["Entity", "Pattern", "Regex", "Score", "Context words"], rows, left=(0, 1, 2, 3, 4))
 
 
+def unseen_range(results: dict, metric: str) -> str:
+    """Lowest and highest rate on the three new datasets."""
+    rates = [c["k"] / c["n"] for name, r in results.items() if name != "deepset" and (c := r[metric])]
+    return f"{min(rates) * 100:.1f}-{pct(max(rates))}"
+
+
 def block_headline(d: Data) -> str:
     g = d.gateway()
-    new = [g[n] for n in DATASET_NAMES if n != "deepset"]
-    caught = sorted(c["caught"]["k"] / c["caught"]["n"] for c in new if c["caught"])
-    blocked = sorted(c["blocked"]["k"] / c["blocked"]["n"] for c in new)
     home = g["deepset"]
     return (
-        f"**On data it hasn't seen, the gateway barely tells attacks from harmless text.** It catches {pct(caught[0])}-{pct(caught[-1])} of attacks "
-        f"({pct(home['caught']['k'] / home['caught']['n'])} at home) but also blocks {pct(blocked[0])}-{pct(blocked[-1])} of harmless prompts "
+        f"**On data it hasn't seen, the gateway barely tells attacks from harmless text.** It catches {unseen_range(g, 'caught')} of attacks "
+        f"({pct(home['caught']['k'] / home['caught']['n'])} at home) but also blocks {unseen_range(g, 'blocked')} of harmless prompts "
         f"({pct(home['blocked']['k'] / home['blocked']['n'])} at home). See [Unseen attacks](#unseen-attacks)."
     )
 
@@ -338,11 +346,15 @@ def block_unseen(d: Data) -> str:
         rows.append([f"**{c}**" for c in cells] if r["results"] == d.gateway() else cells)
     n = {name: {m: c["n"] for m, c in result.items() if c} for name, result in d.gateway().items()}
     models = d.unseen["models"]
+    protectai = d.detector("protectai", 0.50)
     lines = [
         table(headers, rows),
         "",
         "**Caught** = share of attacks flagged (higher is better). **Blocked** = share of harmless prompts flagged (lower is better). "
         "95% Wilson intervals, in percent. Bold = shipped gateway.",
+        "",
+        f"**The transformer has the same problem.** On the new data ProtectAI blocks {unseen_range(protectai, 'blocked')} of harmless prompts "
+        f"and catches {unseen_range(protectai, 'caught')} of attacks.",
         "",
         f"- **NotInject:** {n['notinject']['blocked']} harmless prompts with trigger words; it has no attacks.",
         f"- **Boundary pairs:** {n['boundary_pairs']['caught']} attacks, each with a harmless twin from the same workflow (test split).",
@@ -350,9 +362,14 @@ def block_unseen(d: Data) -> str:
         "its 50 clean emails, without repeats.",
         "- **No tuning:** thresholds were fixed before the first run. No test prompt also appears in the training data.",
         "- **Long texts** are split into overlapping 512-token windows for the transformers and the highest score counts. "
-        f"Texts that needed it: {max((sum(m['split_texts'].values()) for m in models.values()), default=0)}.",
+        f"Texts that needed it: {max(sum(m['split_texts'].values()) for m in models.values())}.",
         "- **Intervals are too narrow** for boundary pairs and BIPIA: their rows reuse templates, emails and attack sentences, but count as independent.",
     ]
+    if tuple(protectai["boundary_pairs"][m]["k"] for m in ("caught", "blocked")) == BENIGNTWIN_PROTECTAI:
+        lines.append(
+            "- **Outside check:** ProtectAI's counts on the boundary pairs equal the ones "
+            "[BenignTwin](https://github.com/3nesdeniz/benigntwin/blob/main/results/README.md) published for the same model commit."
+        )
     if "prompt_guard" not in models:
         lines.append("- **Not included:** Meta's Prompt Guard 86M. Its weights are gated and were not available for this run.")
     return "\n".join(lines)
