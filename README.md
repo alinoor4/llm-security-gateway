@@ -374,7 +374,7 @@ python benchmarks/generate_charts.py    # PNG charts and dashboard.html
 python benchmarks/render_readme.py      # fills this README's generated blocks
 ```
 
-A test checks that `config.py`'s threshold matches `threshold_selection.json`. Classification metrics reproduce exactly; latencies vary by machine. `python benchmarks/fetch_dataset.py` re-downloads the dataset and verifies its SHA-256 digests.
+A test checks that `config.py`'s threshold matches `threshold_selection.json`. Classification metrics reproduce exactly; latencies vary by machine. `python benchmarks/fetch_dataset.py` re-downloads the dataset and rewrites its SHA-256 digests in `manifest.json`; `git diff` then shows whether anything changed.
 
 `run_robustness.py` reuses the saved transformer scores. To score one again, `pip install -r requirements-robustness.txt` in a separate environment and add `--models protectai` or `--models prompt_guard` (several minutes on a CPU); Prompt Guard also needs an approved Hugging Face login. `python benchmarks/fetch_robustness.py` rebuilds the unseen datasets from pinned sources.
 

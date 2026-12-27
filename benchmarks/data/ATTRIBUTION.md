@@ -11,7 +11,7 @@ The repository's MIT licence covers its code. The datasets below keep their own 
   - `deepset_prompt_injections_test.jsonl`: **116 examples** (60 prompt injections, 56 benign prompts) — used exclusively as the held-out evaluation benchmark.
   - `deepset_prompt_injections_train.jsonl`: **546 examples** (203 prompt injections, 343 benign prompts) — used exclusively to fit the supervised `TF-IDF + Logistic Regression` baseline detector (`detectors/tfidf.py`).
 
-To re-fetch and verify the exact SHA-256 digests recorded in `manifest.json` directly from Hugging Face:
+To re-fetch the splits from Hugging Face and rewrite their SHA-256 digests in `manifest.json` (`git diff` then shows whether anything changed):
 
 ```bash
 python benchmarks/fetch_dataset.py
