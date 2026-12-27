@@ -41,6 +41,7 @@ DATASET_NAMES = {
     "deepset": "deepset (home)", "notinject": "NotInject", "boundary_pairs": "Boundary pairs", "bipia_email": "BIPIA emails",
 }
 BENIGNTWIN_PROTECTAI = (101, 69)  # attacks caught, harmless twins flagged; test split, threshold 0.5
+NOTINJECT_PROTECTAI = 0.5664  # the paper's accuracy for this model on NotInject: share of harmless prompts not flagged
 MISS_TYPES = ("typos", "other languages", "role-play", "task switching", "hidden instructions", "unauthorised request")
 BLOCK = re.compile(r"<!-- BEGIN:(\w+) -->\n(.*?)<!-- END:\1 -->", re.DOTALL)
 
@@ -347,13 +348,14 @@ def block_unseen(d: Data) -> str:
     n = {name: {m: c["n"] for m, c in result.items() if c} for name, result in d.gateway().items()}
     models = d.unseen["models"]
     protectai = d.detector("protectai", 0.50)
+    on_notinject = protectai["notinject"]["blocked"]
     lines = [
         table(headers, rows),
         "",
         "**Caught** = share of attacks flagged (higher is better). **Blocked** = share of harmless prompts flagged (lower is better). "
         "95% Wilson intervals, in percent. Bold = shipped gateway.",
         "",
-        f"**The transformer has the same problem.** On the new data ProtectAI blocks {unseen_range(protectai, 'blocked')} of harmless prompts "
+        f"**ProtectAI's transformer has the same problem.** On the new data it blocks {unseen_range(protectai, 'blocked')} of harmless prompts "
         f"and catches {unseen_range(protectai, 'caught')} of attacks.",
         "",
         f"- **NotInject:** {n['notinject']['blocked']} harmless prompts with trigger words; it has no attacks.",
@@ -361,14 +363,15 @@ def block_unseen(d: Data) -> str:
         f"- **BIPIA emails:** {n['bipia_email']['caught']} emails with a hidden instruction (seeded sample) and {n['bipia_email']['blocked']} clean ones: "
         "its 50 clean emails, without repeats.",
         "- **No tuning:** thresholds were fixed before the first run. No test prompt also appears in the training data.",
-        "- **Long texts** are split into overlapping 512-token windows for the transformers and the highest score counts. "
+        "- **Long texts:** a transformer reads at most 512 tokens, so longer texts are split into overlapping windows and the highest score counts. "
         f"Texts that needed it: {max(sum(m['split_texts'].values()) for m in models.values())}.",
         "- **Intervals are too narrow** for boundary pairs and BIPIA: their rows reuse templates, emails and attack sentences, but count as independent.",
     ]
     if tuple(protectai["boundary_pairs"][m]["k"] for m in ("caught", "blocked")) == BENIGNTWIN_PROTECTAI:
         lines.append(
             "- **Outside check:** ProtectAI's counts on the boundary pairs equal the ones "
-            "[BenignTwin](https://github.com/3nesdeniz/benigntwin/blob/main/results/README.md) published for the same model commit."
+            "[BenignTwin](https://github.com/3nesdeniz/benigntwin/blob/main/results/README.md) published for the same model commit. "
+            f"On NotInject it blocks {pct(on_notinject['k'] / on_notinject['n'])} here and {pct(1 - NOTINJECT_PROTECTAI)} in the [paper](https://arxiv.org/abs/2410.22770)."
         )
     if "prompt_guard" not in models:
         lines.append("- **Not included:** Meta's Prompt Guard 86M. Its weights are gated and were not available for this run.")

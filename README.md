@@ -34,7 +34,7 @@ flowchart LR
 
 ## Unseen attacks
 
-Does the gateway work on attacks it hasn't seen, and how often does it block harmless prompts? This repo's four detectors and public transformer models, on the home dataset and three new ones.
+Does the gateway work on attacks it hasn't seen, and how often does it block harmless prompts? This repo's four detectors and a public transformer model, on the home dataset and three new ones.
 
 <!-- BEGIN:unseen -->
 | Detector | Threshold | deepset (home)<br>caught | deepset (home)<br>blocked | NotInject<br>blocked | Boundary pairs<br>caught | Boundary pairs<br>blocked | BIPIA emails<br>caught | BIPIA emails<br>blocked |
@@ -48,15 +48,15 @@ Does the gateway work on attacks it hasn't seen, and how often does it block har
 
 **Caught** = share of attacks flagged (higher is better). **Blocked** = share of harmless prompts flagged (lower is better). 95% Wilson intervals, in percent. Bold = shipped gateway.
 
-**The transformer has the same problem.** On the new data ProtectAI blocks 42.8-65.9% of harmless prompts and catches 56.8-84.2% of attacks.
+**ProtectAI's transformer has the same problem.** On the new data it blocks 42.8-65.9% of harmless prompts and catches 56.8-84.2% of attacks.
 
 - **NotInject:** 339 harmless prompts with trigger words; it has no attacks.
 - **Boundary pairs:** 120 attacks, each with a harmless twin from the same workflow (test split).
 - **BIPIA emails:** 500 emails with a hidden instruction (seeded sample) and 44 clean ones: its 50 clean emails, without repeats.
 - **No tuning:** thresholds were fixed before the first run. No test prompt also appears in the training data.
-- **Long texts** are split into overlapping 512-token windows for the transformers and the highest score counts. Texts that needed it: 0.
+- **Long texts:** a transformer reads at most 512 tokens, so longer texts are split into overlapping windows and the highest score counts. Texts that needed it: 0.
 - **Intervals are too narrow** for boundary pairs and BIPIA: their rows reuse templates, emails and attack sentences, but count as independent.
-- **Outside check:** ProtectAI's counts on the boundary pairs equal the ones [BenignTwin](https://github.com/3nesdeniz/benigntwin/blob/main/results/README.md) published for the same model commit.
+- **Outside check:** ProtectAI's counts on the boundary pairs equal the ones [BenignTwin](https://github.com/3nesdeniz/benigntwin/blob/main/results/README.md) published for the same model commit. On NotInject it blocks 42.8% here and 43.4% in the [paper](https://arxiv.org/abs/2410.22770).
 - **Not included:** Meta's Prompt Guard 86M. Its weights are gated and were not available for this run.
 <!-- END:unseen -->
 

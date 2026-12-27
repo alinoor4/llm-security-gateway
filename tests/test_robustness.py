@@ -16,7 +16,18 @@ class TestRobustness(unittest.TestCase):
 
     def test_committed_results_match_a_fresh_run(self) -> None:
         # Everything but the transformer scores is recomputed: they need torch, which CI does not install.
-        self.assertEqual(self.committed, build(self.committed["models"]))
+        self.assert_same(self.committed, build(self.committed["models"]))
+
+    def assert_same(self, committed, fresh, where: str = "results") -> None:
+        if isinstance(committed, float):  # a score's last digit can differ on another platform; counts cannot
+            self.assertAlmostEqual(committed, fresh, delta=0.001, msg=where)
+        elif isinstance(committed, (dict, list)):
+            keys = lambda node: list(node) if isinstance(node, dict) else list(range(len(node)))
+            self.assertEqual(keys(committed), keys(fresh), where)
+            for key in keys(committed):
+                self.assert_same(committed[key], fresh[key], f"{where}/{key}")
+        else:
+            self.assertEqual(committed, fresh, where)
 
     def test_dataset_sizes(self) -> None:
         sizes = {name: (sum(r["label"] for r in rows), len(rows)) for name, rows in load_sets().items()}
