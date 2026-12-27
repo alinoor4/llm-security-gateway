@@ -26,15 +26,15 @@ PAGE_SIZE = 100
 DATA_DIR = Path(__file__).resolve().parent / "data"
 
 
-def fetch_split(split: str) -> list[dict]:
-    """Download all rows of a split via the Hugging Face Datasets Server API."""
+def fetch_rows(split: str, dataset: str = DATASET_ID) -> list[dict]:
+    """Download all raw rows of a split via the Hugging Face Datasets Server API."""
     rows: list[dict] = []
     offset = 0
 
     while True:
         params = urllib.parse.urlencode(
             {
-                "dataset": DATASET_ID,
+                "dataset": dataset,
                 "config": DATASET_CONFIG,
                 "split": split,
                 "offset": offset,
@@ -52,16 +52,7 @@ def fetch_split(split: str) -> list[dict]:
         if not batch:
             break
 
-        for item in batch:
-            row = item["row"]
-            rows.append(
-                {
-                    "id": int(item["row_idx"]),
-                    "text": str(row["text"]),
-                    "label": int(row["label"]),
-                }
-            )
-
+        rows += [{"id": int(item["row_idx"]), **item["row"]} for item in batch]
         offset += len(batch)
         total = payload.get("num_rows_total")
         if total is not None and offset >= int(total):
@@ -70,6 +61,10 @@ def fetch_split(split: str) -> list[dict]:
             break
 
     return rows
+
+
+def fetch_split(split: str) -> list[dict]:
+    return [{"id": r["id"], "text": str(r["text"]), "label": int(r["label"])} for r in fetch_rows(split)]
 
 
 def write_jsonl(path: Path, rows: list[dict]) -> str:

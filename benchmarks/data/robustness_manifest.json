@@ -1,0 +1,27 @@
+{
+  "seed": 0,
+  "sources": {
+    "boundary_pairs": "https://huggingface.co/datasets/3nesdeniz/agentic-prompt-injection-boundary-pairs/resolve/8f48ad6e6162ec4cf515cab6152d9e693d9270b6/data/",
+    "bipia_email": "https://raw.githubusercontent.com/microsoft/BIPIA/a004b69ec0dd446e0afd461d98cb5e96e120a5d0/benchmark/",
+    "notinject": "https://huggingface.co/datasets/leolee99/NotInject"
+  },
+  "files": {
+    "robustness_test.jsonl": {
+      "counts": {
+        "notinject: harmless": 339,
+        "boundary_pairs: attacks": 120,
+        "boundary_pairs: harmless": 120,
+        "bipia_email: attacks": 500,
+        "bipia_email: harmless": 44
+      },
+      "sha256": "1863a20669cae1d32c7b51e3e34776a2d195dae4c0685379e9322a3336a1850d"
+    },
+    "robustness_train.jsonl": {
+      "counts": {
+        "boundary_pairs: harmless": 420,
+        "bipia_email: harmless": 45
+      },
+      "sha256": "39aec27c8e52704cc3a8567611c3ad24776f84f3a69ba7c5711de2298c0eb625"
+    }
+  }
+}

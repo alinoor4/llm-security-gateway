@@ -1,0 +1,6 @@
+# Only for benchmarks/fetch_robustness.py and benchmarks/run_robustness.py --models.
+# Kept out of requirements.txt so CI and the deployed gateway don't install torch.
+-r requirements.txt
+--extra-index-url https://download.pytorch.org/whl/cpu
+torch==2.16.0
+transformers==5.27.1

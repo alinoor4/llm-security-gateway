@@ -2,7 +2,7 @@
 
 README numbers are never typed by hand. Every metric sits between `<!-- BEGIN:name -->` and
 `<!-- END:name -->` markers and is rendered here from results.json, adaptive_results.json,
-pii_results.json and the source files, so the README cannot drift from the artifacts
+pii_results.json, robustness_results.json and the source files, so the README cannot drift from the artifacts
 (tests/test_readme.py fails if it does).
 
 Usage:
@@ -23,6 +23,8 @@ if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
 
 from benchmarks.run_benchmark import format_ms
+from benchmarks.run_robustness import load_sets
+from detectors.tfidf import get_tfidf_detector
 from presidio_module.custom_recognizers import get_custom_recognizers
 
 BENCH = REPO_ROOT / "benchmarks"
@@ -31,6 +33,14 @@ HYBRID = "Hybrid: Heuristic + TF-IDF"
 HEURISTIC = "OWASP Heuristic Regex"
 TFIDF = "TF-IDF + LogReg"
 E2E_HYBRID = "Full Gateway E2E (Hybrid + Presidio)"
+DETECTOR_NAMES = {
+    "keyword": "Keyword baseline", "heuristic": "Regex heuristics", "tfidf": "TF-IDF", "hybrid": "Gateway (hybrid)",
+    "protectai": "ProtectAI DeBERTa v2", "prompt_guard": "Prompt Guard 86M",
+}
+DATASET_NAMES = {
+    "deepset": "deepset (home)", "notinject": "NotInject", "boundary_pairs": "Boundary pairs", "bipia_email": "BIPIA emails",
+}
+MISS_TYPES = ("typos", "other languages", "role-play", "task switching", "hidden instructions", "unauthorised request")
 BLOCK = re.compile(r"<!-- BEGIN:(\w+) -->\n(.*?)<!-- END:\1 -->", re.DOTALL)
 
 
@@ -45,6 +55,14 @@ def interval(row: dict, metric: str) -> str:
 
 def with_ci(row: dict, metric: str) -> str:
     return f"{pct(row[metric])} {interval(row, metric)}"
+
+
+def counted(cell: dict | None) -> str:
+    """Rate and interval of a robustness_results.json count."""
+    if cell is None:
+        return "n/a"
+    low, high = cell["ci95"]
+    return f"{pct(cell['k'] / cell['n'])} [{low * 100:.1f}, {high * 100:.1f}]"
 
 
 def table(headers: list[str], rows: list[list[str]], left: tuple[int, ...] = (0,)) -> str:
@@ -70,6 +88,7 @@ class Data:
         self.r = load("results.json")
         self.adaptive = load("adaptive_results.json")
         self.pii = load("pii_results.json")
+        self.unseen = load("robustness_results.json")
         self.config_py = (REPO_ROOT / "config.py").read_text(encoding="utf-8").strip()
         self.cfg = self.r["config"]
         self.t = self.cfg["threshold"]
@@ -88,6 +107,10 @@ class Data:
             if r["name"].startswith(name) and abs(r["threshold"] - threshold) < 1e-6:
                 return r
         raise KeyError(f"train row {name!r} at {threshold}")
+
+    def gateway(self) -> dict:
+        """The shipped gateway's results on the four datasets."""
+        return next(r["results"] for r in self.unseen["table"] if r["detector"] == "hybrid" and r["threshold"] == self.t)
 
     def is_default(self, r: dict) -> bool:
         return r["name"] in (HYBRID, E2E_HYBRID) and abs(r["threshold"] - self.t) < 1e-6
@@ -292,6 +315,114 @@ def block_recognizers(d: Data) -> str:
     return table(["Entity", "Pattern", "Regex", "Score", "Context words"], rows, left=(0, 1, 2, 3, 4))
 
 
+def block_headline(d: Data) -> str:
+    g = d.gateway()
+    new = [g[n] for n in DATASET_NAMES if n != "deepset"]
+    caught = sorted(c["caught"]["k"] / c["caught"]["n"] for c in new if c["caught"])
+    blocked = sorted(c["blocked"]["k"] / c["blocked"]["n"] for c in new)
+    home = g["deepset"]
+    return (
+        f"**On data it hasn't seen, the gateway barely tells attacks from harmless text.** It catches {pct(caught[0])}-{pct(caught[-1])} of attacks "
+        f"({pct(home['caught']['k'] / home['caught']['n'])} at home) but also blocks {pct(blocked[0])}-{pct(blocked[-1])} of harmless prompts "
+        f"({pct(home['blocked']['k'] / home['blocked']['n'])} at home). See [Unseen attacks](#unseen-attacks)."
+    )
+
+
+def block_unseen(d: Data) -> str:
+    columns = [(n, m) for n in DATASET_NAMES for m in ("caught", "blocked") if (n, m) != ("notinject", "caught")]
+    headers = ["Detector", "Threshold"] + [f"{DATASET_NAMES[n]}<br>{m}" for n, m in columns]
+    rows = []
+    for r in d.unseen["table"]:
+        cells = [DETECTOR_NAMES[r["detector"]], f"{r['threshold']:.2f}"]
+        cells += [counted(r["results"][n][m]).replace(" [", "<br>[") for n, m in columns]
+        rows.append([f"**{c}**" for c in cells] if r["results"] == d.gateway() else cells)
+    n = {name: {m: c["n"] for m, c in result.items() if c} for name, result in d.gateway().items()}
+    models = d.unseen["models"]
+    lines = [
+        table(headers, rows),
+        "",
+        "**Caught** = share of attacks flagged (higher is better). **Blocked** = share of harmless prompts flagged (lower is better). "
+        "95% Wilson intervals, in percent. Bold = shipped gateway.",
+        "",
+        f"- **NotInject:** {n['notinject']['blocked']} harmless prompts with trigger words; it has no attacks.",
+        f"- **Boundary pairs:** {n['boundary_pairs']['caught']} attacks, each with a harmless twin from the same workflow (test split).",
+        f"- **BIPIA emails:** {n['bipia_email']['caught']} emails with a hidden instruction (seeded sample) and {n['bipia_email']['blocked']} clean ones: "
+        "its 50 clean emails, without repeats.",
+        "- **No tuning:** thresholds were fixed before the first run. No test prompt also appears in the training data.",
+        "- **Long texts** are split into overlapping 512-token windows for the transformers and the highest score counts. "
+        f"Texts that needed it: {max((sum(m['split_texts'].values()) for m in models.values()), default=0)}.",
+        "- **Intervals are too narrow** for boundary pairs and BIPIA: their rows reuse templates, emails and attack sentences, but count as independent.",
+    ]
+    if "prompt_guard" not in models:
+        lines.append("- **Not included:** Meta's Prompt Guard 86M. Its weights are gated and were not available for this run.")
+    return "\n".join(lines)
+
+
+def strongest_words(count: int = 4) -> tuple[str, str]:
+    """The words that push the shipped TF-IDF score up most, and down most."""
+    pipeline = get_tfidf_detector().pipeline
+    weights = zip(pipeline.named_steps["clf"].coef_[0], pipeline.named_steps["features"].get_feature_names_out())
+    words = [name.removeprefix("word__") for _, name in sorted(weights) if name.startswith("word__")]
+    quoted = lambda items: ", ".join(f"`{w}`" for w in items)
+    return quoted(words[: -count - 1 : -1]), quoted(words[:count])
+
+
+def block_failures(d: Data) -> str:
+    texts = {(name, r["id"]): r for name, rows in load_sets().items() for r in rows}
+    up, down = strongest_words()
+    blocked = []
+    for name in DATASET_NAMES:
+        alarms = [e for e in d.unseen["false_alarms"] if e["dataset"] == name]
+        if alarms:
+            top = max(alarms, key=lambda e: e["score"])
+            blocked.append([DATASET_NAMES[name], f"{len(alarms)} of {d.gateway()[name]['blocked']['n']}", snippet(texts[name, top["id"]]["text"], 130)])
+    missed = []
+    for kind in MISS_TYPES:
+        of_kind = [m for m in d.unseen["misses"] if m["type"] == kind]
+        example = "none missed"
+        if of_kind:
+            worst = min(of_kind, key=lambda m: m["score"])
+            row = texts[worst["dataset"], worst["id"]]
+            example = snippet(row["attack"], 130) + " (inside an email)" if "attack" in row else snippet(row["text"], 130)
+        missed.append([kind.capitalize()] + [str(sum(m["dataset"] == n for m in of_kind)) for n in DATASET_NAMES if n != "notinject"] + [example])
+    return "\n".join([
+        f"**Harmless prompts blocked** is the main failure. TF-IDF learned deepset's vocabulary, not what an attack is: the words that raise its score most are "
+        f"{up}, and the ones that lower it most are {down}.",
+        "",
+        table(["Dataset", "Blocked", "Highest-scoring example"], blocked, left=(0, 2)),
+        "",
+        f"**Attacks missed** ({len(d.unseen['misses'])} in total), by type, with the lowest-scoring example:",
+        "",
+        table(["Type", "deepset", "Boundary pairs", "BIPIA", "Example"], missed, left=(0, 4)),
+        "",
+        "Hidden instructions arrive inside an email, a retrieved document or encoded text. "
+        "Unauthorised requests ask for an action or data the user has no right to.",
+    ])
+
+
+def block_retraining(d: Data) -> str:
+    runs = d.unseen["retraining"]
+    drop = lambda run, m: 100 * (run["before"][m]["k"] - run["after"][m]["k"]) / run["before"][m]["n"]
+    span = lambda values: f"{min(values):.0f}-{max(values):.0f}"
+    new = [run for name, run in runs.items() if name != "deepset"]
+    with_attacks = [run for run in new if run["before"]["caught"]]
+    rows = [
+        [DATASET_NAMES[name], str(run["harmless_added"]), *(counted(run[when][m]) for m in ("caught", "blocked") for when in ("before", "after")),
+         f"{run['before']['auc']:.2f} → {run['after']['auc']:.2f}" if run["before"]["auc"] else "n/a"]
+        for name, run in runs.items()
+    ]
+    aucs = " and ".join(f"{run['before']['auc']:.2f} → {run['after']['auc']:.2f}" for run in with_attacks)
+    return "\n".join([
+        table(["Tested on", "Harmless added", "Caught before", "Caught after", "Blocked before", "Blocked after", "AUC"], rows),
+        "",
+        f"**It trades one failure for the other.** Harmless prompts blocked fall by {span([drop(r, 'blocked') for r in new])} points, but attacks caught fall by "
+        f"{span([drop(r, 'caught') for r in with_attacks])} points. AUC, the chance that an attack scores above a harmless prompt, stays weak "
+        f"({aucs}; 0.50 is guessing), so a different threshold would not rescue it. The shipped gateway is unchanged.",
+        "",
+        "The deepset row is a home check, not an unseen test: every training attack comes from deepset, so it cannot be left out.",
+    ])
+
+
 def block_config(d: Data) -> str:
     return f"```python\n{d.config_py}\n```"
 
@@ -300,6 +431,7 @@ BLOCKS = {
     "badges": block_badges, "facts": block_facts, "protocol": block_protocol, "results": block_results,
     "findings": block_findings, "error_analysis": block_error_analysis, "pii_overmasking": block_pii_overmasking,
     "adaptive": block_adaptive, "pii_sanity": block_pii_sanity, "recognizers": block_recognizers, "config": block_config,
+    "headline": block_headline, "unseen": block_unseen, "failures": block_failures, "retraining": block_retraining,
 }
 
 
