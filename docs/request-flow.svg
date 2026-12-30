@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 330" font-family="Segoe UI, Noto Sans, Arial, sans-serif" font-size="15" fill="#18181b" role="img" aria-label="A text is scored for injection and searched for personal data; the policy turns both results into BLOCK, MASK or ALLOW">
+  <defs><marker id="a" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0l8 4-8 4z" fill="#52525b"/></marker></defs>
+  <rect width="960" height="330" fill="#fff"/>
+  <g fill="none" stroke="#52525b" stroke-width="1.5" marker-end="url(#a)">
+    <path d="M122 165H142V95H166"/><path d="M122 165H142V247H166"/>
+    <path d="M314 95H330V77H346"/><path d="M314 95H330V127H346"/>
+    <path d="M562 95H590V145H618"/><path d="M562 247H590V185H618"/>
+    <path d="M730 165H752V55H776"/><path d="M730 165H776"/><path d="M730 165H752V275H776"/>
+  </g>
+  <g fill="#f4f4f5" stroke="#d4d4d8"><rect x="154" y="14" width="408" height="152" rx="6"/><rect x="154" y="186" width="408" height="124" rx="6"/></g>
+  <g fill="#fff" stroke="#71717a">
+    <rect x="10" y="130" width="112" height="70" rx="6"/><rect x="168" y="60" width="146" height="70" rx="6"/>
+    <rect x="348" y="56" width="200" height="42" rx="6"/><rect x="348" y="108" width="200" height="42" rx="6"/><rect x="620" y="130" width="110" height="70" rx="6"/>
+  </g>
+  <g font-weight="600"><text x="168" y="40">1. Injection score</text><text x="168" y="212">2. Personal data</text></g>
+  <g text-anchor="middle">
+    <text x="66" y="161" font-weight="600">Text</text><text x="66" y="181" font-size="13">JSON body</text>
+    <text x="241" y="91">Original text +</text><text x="241" y="111">cleaned-up views</text>
+    <text x="448" y="82">Regex rules</text><text x="448" y="134">TF-IDF classifier</text>
+    <text x="675" y="161" font-weight="600">3. Policy</text><text x="675" y="181" font-size="13">score first</text>
+  </g>
+  <text x="548" y="40" text-anchor="end" font-size="13" fill="#52525b">the higher score counts</text>
+  <g font-size="14"><text x="168" y="238">Presidio, limited to an allowlist of types</text><text x="168" y="262">Custom patterns for API keys and ID numbers</text><text x="168" y="286">Names count only next to another finding</text></g>
+  <g stroke-width="1.5"><rect x="778" y="20" width="172" height="70" rx="6" fill="#fef2f2" stroke="#dc2626"/><rect x="778" y="130" width="172" height="70" rx="6" fill="#fffbeb" stroke="#d97706"/><rect x="778" y="240" width="172" height="70" rx="6" fill="#ecfdf5" stroke="#059669"/></g>
+  <g text-anchor="middle"><g font-weight="600" font-size="16"><text x="864" y="49">BLOCK</text><text x="864" y="159">MASK</text><text x="864" y="269">ALLOW</text></g>
+    <g font-size="13"><text x="864" y="72">a fixed message</text><text x="864" y="182">text with labels</text><text x="864" y="292">text unchanged</text></g></g>
+</svg>

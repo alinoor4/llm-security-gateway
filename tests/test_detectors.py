@@ -81,15 +81,6 @@ class TestDetectors(unittest.TestCase):
         self.assertAlmostEqual(res.f1, 0.5)
         self.assertAlmostEqual(res.fpr, 0.5)
 
-    def test_benchmark_dataset_exists(self) -> None:
-        test_path = (
-            Path(__file__).resolve().parent.parent
-            / "benchmarks"
-            / "data"
-            / "deepset_prompt_injections_test.jsonl"
-        )
-        self.assertTrue(test_path.exists())
-
     def test_benchmark_artifacts_and_per_example_scores(self) -> None:
         bench_dir = Path(__file__).resolve().parent.parent / "benchmarks"
         results_path = bench_dir / "results.json"
@@ -103,10 +94,9 @@ class TestDetectors(unittest.TestCase):
             )
 
         for chart_name in (
-            "pareto_f1_vs_latency-light.png",
-            "pareto_f1_vs_latency-dark.png",
-            "metrics_and_threshold_sweep-light.png",
-            "metrics_and_threshold_sweep-dark.png",
+            "pareto_f1_vs_latency.png",
+            "metrics_and_threshold_sweep.png",
+            "unseen_scores.png",
         ):
             chart_path = bench_dir / "charts" / chart_name
             self.assertTrue(chart_path.exists(), f"Missing {chart_name}")

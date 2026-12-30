@@ -163,7 +163,7 @@ def retrain(name: str, rows: list[dict], before: list[float]) -> dict:
 
 
 def build(models: dict) -> dict:
-    """Every number in the README's unseen-attack section, from the code, the data and the saved transformer scores."""
+    """Every result on unseen data, from the code, the data and the saved transformer scores."""
     sets = load_sets()
     scores = {
         mode: {name: [score_injection(r["text"], mode) for r in rows] for name, rows in sets.items()}

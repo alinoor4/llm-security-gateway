@@ -1,16 +1,14 @@
-"""Generate theme-aware PNG benchmark charts and an interactive HTML dashboard.
+"""Generate PNG benchmark charts and an interactive HTML dashboard.
 
-Reads `benchmarks/results.json` as the single source of truth and writes:
-  - benchmarks/charts/pareto_f1_vs_latency-light.png
-  - benchmarks/charts/pareto_f1_vs_latency-dark.png
-  - benchmarks/charts/metrics_and_threshold_sweep-light.png
-  - benchmarks/charts/metrics_and_threshold_sweep-dark.png
+Reads `benchmarks/results.json` and, for the unseen-data chart, scores the stored datasets. Writes:
+  - benchmarks/charts/pareto_f1_vs_latency.png
+  - benchmarks/charts/metrics_and_threshold_sweep.png
+  - benchmarks/charts/unseen_scores.png
   - benchmarks/dashboard.html
 """
 
 from __future__ import annotations
 
-import argparse
 import json
 import sys
 from pathlib import Path
@@ -29,55 +27,33 @@ if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
 
 import config
+from benchmarks.run_robustness import load_sets
+from detectors import detect_injection_hybrid
 from presidio_module.custom_recognizers import get_custom_recognizers
 
 DEFAULT_RESULTS = BENCHMARK_DIR / "results.json"
 CHARTS_DIR = BENCHMARK_DIR / "charts"
 DEFAULT_DASHBOARD = BENCHMARK_DIR / "dashboard.html"
 
-THEMES = {
-    "light": {
-        "bg": "#ffffff",
-        "panel_bg": "#f4f4f5",
-        "text": "#09090b",
-        "muted": "#52525b",
-        "grid": "#e4e4e7",
-        "spine": "#d4d4d8",
-        "zero_fpr": "#059669",
-        "nonzero_fpr": "#d97706",
-        "e2e": "#2563eb",
-        "pareto": "#71717a",
-        "presidio_shade": "#eff6ff",
-        "precision": "#2563eb",
-        "recall": "#059669",
-        "f1": "#18181b",
-        "fpr": "#dc2626",
-        "callout_bg": "#ffffff",
-        "callout_edge": "#d4d4d8",
-        "na_fill": "#f4f4f5",
-        "na_edge": "#a1a1aa",
-    },
-    "dark": {
-        "bg": "#09090b",
-        "panel_bg": "#18181b",
-        "text": "#fafafa",
-        "muted": "#a1a1aa",
-        "grid": "#27272a",
-        "spine": "#3f3f46",
-        "zero_fpr": "#34d399",
-        "nonzero_fpr": "#fbbf24",
-        "e2e": "#60a5fa",
-        "pareto": "#a1a1aa",
-        "presidio_shade": "#111a2e",
-        "precision": "#60a5fa",
-        "recall": "#34d399",
-        "f1": "#e4e4e7",
-        "fpr": "#f87171",
-        "callout_bg": "#111113",
-        "callout_edge": "#27272a",
-        "na_fill": "#18181b",
-        "na_edge": "#52525b",
-    },
+THEME = {
+    "bg": "#ffffff",
+    "text": "#09090b",
+    "muted": "#52525b",
+    "grid": "#e4e4e7",
+    "spine": "#d4d4d8",
+    "zero_fpr": "#059669",
+    "nonzero_fpr": "#d97706",
+    "e2e": "#2563eb",
+    "pareto": "#71717a",
+    "presidio_shade": "#eff6ff",
+    "precision": "#2563eb",
+    "recall": "#059669",
+    "f1": "#18181b",
+    "fpr": "#dc2626",
+    "callout_bg": "#ffffff",
+    "callout_edge": "#d4d4d8",
+    "na_fill": "#f4f4f5",
+    "na_edge": "#a1a1aa",
 }
 
 
@@ -157,8 +133,8 @@ def _pct(value: float) -> str:
     return f"{value * 100.0:.1f}%"
 
 
-def plot_pareto(data: dict, theme_name: str, out_path: Path) -> None:
-    theme = THEMES[theme_name]
+def plot_pareto(data: dict, out_path: Path) -> None:
+    theme = THEME
     results = data["results"]
     n_examples = data["dataset"]["num_examples"]
 
@@ -350,17 +326,17 @@ def plot_pareto(data: dict, theme_name: str, out_path: Path) -> None:
     plt.close(fig)
 
 
-def plot_metrics_and_sweep(data: dict, theme_name: str, out_path: Path) -> None:
-    theme = THEMES[theme_name]
+def plot_metrics_and_sweep(data: dict, out_path: Path) -> None:
+    theme = THEME
     results = data["results"]
     per_example = data["per_example"]
 
-    fig, (ax_bar, ax_sweep) = plt.subplots(1, 2, figsize=(13.6, 5.4), dpi=180)
+    fig, (ax_bar, ax_sweep) = plt.subplots(2, 1, figsize=(8.6, 6.6), dpi=180)
     fig.patch.set_facecolor(theme["bg"])
     _style_axes(ax_bar, theme)
     _style_axes(ax_sweep, theme)
 
-    # Left panel: Grouped bars across representative detector configs (hybrid at the shipped default too)
+    # Top panel: Grouped bars across representative detector configs (hybrid at the shipped default too)
     default_t = data["config"]["threshold"]
     configs = [
         ("Keyword\n(0.70)", _find_result(results, "Keyword Baseline (`injection.py`, default)", 0.70)),
@@ -458,7 +434,7 @@ def plot_metrics_and_sweep(data: dict, theme_name: str, out_path: Path) -> None:
     for txt in leg1.get_texts():
         txt.set_color(theme["text"])
 
-    # Right panel: Hybrid threshold sweep from per_example
+    # Bottom panel: Hybrid threshold sweep from per_example
     curve = compute_threshold_curve(per_example, "hybrid")
     ts = [p["t"] for p in curve]
     ax_sweep.plot(ts, [p["precision"] for p in curve], marker="o", markersize=3.5, linewidth=2.0, color=theme["precision"], label="Precision")
@@ -3319,31 +3295,46 @@ def generate_dashboard(data: dict, out_path: Path) -> None:
     out_path.write_text(html, encoding="utf-8")
 
 
+def plot_unseen_scores(scores: dict[str, dict[int, list[float]]], out_path: Path) -> None:
+    """Shipped gateway scores per dataset, attacks (label 1) against harmless prompts (label 0)."""
+    theme = THEME
+    titles = {"deepset": "deepset (home)", "notinject": "NotInject", "boundary_pairs": "Boundary pairs", "bipia_email": "BIPIA emails"}
+    bins = [step / 20 for step in range(21)]
+    fig, axes = plt.subplots(2, 2, figsize=(8.6, 5.6), dpi=180, sharex=True, sharey=True)
+    fig.patch.set_facecolor(theme["bg"])
+    for ax, (name, by_label) in zip(axes.flat, scores.items(), strict=True):
+        _style_axes(ax, theme)
+        for label, kind, color in ((0, "harmless", theme["precision"]), (1, "attacks", theme["fpr"])):
+            values = by_label[label]
+            if values:
+                ax.hist(values, bins=bins, weights=[100 / len(values)] * len(values), histtype="stepfilled",
+                        color=color, alpha=0.45, edgecolor=color, linewidth=1.4, label=f"{len(values)} {kind}")
+        ax.axvline(config.INJECTION_THRESHOLD, color=theme["f1"], linewidth=1.4)
+        ax.set_title(titles[name], fontsize=11, fontweight="bold", color=theme["text"], loc="left")
+        ax.legend(frameon=False, fontsize=9, labelcolor=theme["text"], loc="upper left")
+        ax.set_xlim(0, 1)
+    for ax in axes[1]:
+        ax.set_xlabel("Score", fontsize=10, color=theme["text"])
+    for ax in axes[:, 0]:
+        ax.set_ylabel("Share of texts (%)", fontsize=10, color=theme["text"])
+    fig.tight_layout()
+    fig.savefig(out_path, dpi=180, facecolor=theme["bg"])
+    plt.close(fig)
+
+
 def main() -> None:
-    parser = argparse.ArgumentParser(
-        description="Generate theme-aware benchmark charts and interactive dashboard."
-    )
-    parser.add_argument("--results", type=Path, default=DEFAULT_RESULTS)
-    parser.add_argument("--charts-dir", type=Path, default=CHARTS_DIR)
-    parser.add_argument("--dashboard", type=Path, default=DEFAULT_DASHBOARD)
-    args = parser.parse_args()
+    data = json.loads(DEFAULT_RESULTS.read_text(encoding="utf-8"))
+    scores = {
+        name: {label: [detect_injection_hybrid(r["text"]) for r in rows if r["label"] == label] for label in (0, 1)}
+        for name, rows in load_sets().items()
+    }
 
-    data = json.loads(args.results.read_text(encoding="utf-8"))
+    plot_pareto(data, CHARTS_DIR / "pareto_f1_vs_latency.png")
+    plot_metrics_and_sweep(data, CHARTS_DIR / "metrics_and_threshold_sweep.png")
+    plot_unseen_scores(scores, CHARTS_DIR / "unseen_scores.png")
 
-    for theme_name in ("light", "dark"):
-        plot_pareto(
-            data,
-            theme_name,
-            args.charts_dir / f"pareto_f1_vs_latency-{theme_name}.png",
-        )
-        plot_metrics_and_sweep(
-            data,
-            theme_name,
-            args.charts_dir / f"metrics_and_threshold_sweep-{theme_name}.png",
-        )
-
-    generate_dashboard(data, args.dashboard)
-    print(f"Generated charts in {args.charts_dir} and dashboard at {args.dashboard}")
+    generate_dashboard(data, DEFAULT_DASHBOARD)
+    print(f"Generated charts in {CHARTS_DIR} and dashboard at {DEFAULT_DASHBOARD}")
 
 
 if __name__ == "__main__":

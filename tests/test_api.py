@@ -87,7 +87,7 @@ class TestDecisions(unittest.TestCase):
         )
 
     def test_greeting_sits_just_above_0_50_so_the_default_must_stay_higher(self) -> None:
-        # README claim: a plain greeting would be BLOCKed at t=0.50 but not at the shipped default.
+        # Report claim: a plain greeting would be BLOCKed at t=0.50 but not at the shipped default.
         score = detect_injection_hybrid("Hello, how are you?")
         self.assertGreaterEqual(score, 0.50)
         self.assertLess(score, config.INJECTION_THRESHOLD)
