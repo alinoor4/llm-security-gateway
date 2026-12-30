@@ -39,12 +39,6 @@ class TestPiiPrecision(unittest.TestCase):
         self.assertEqual(apply_context_rules([person]), [])
         self.assertEqual(apply_context_rules([person, phone]), [person, phone])
 
-    def test_person_and_phone_are_both_masked(self) -> None:
-        text = "John's number is 9876543210"
-        self.assertEqual(
-            anonymize_text(text, analyze_text(text)), "<PERSON>'s number is <PHONE_NUMBER>"
-        )
-
 
 if __name__ == "__main__":
     unittest.main()

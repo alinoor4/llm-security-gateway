@@ -103,13 +103,11 @@ class TfidfInjectionDetector:
 _default_detector: TfidfInjectionDetector | None = None
 
 
-def get_tfidf_detector(
-    train_path: Path = DEFAULT_TRAIN_PATH,
-) -> TfidfInjectionDetector:
+def get_tfidf_detector() -> TfidfInjectionDetector:
     """Lazily train and cache the default TF-IDF detector on the train split."""
     global _default_detector
     if _default_detector is None:
-        _default_detector = TfidfInjectionDetector().fit_from_jsonl(train_path)
+        _default_detector = TfidfInjectionDetector().fit_from_jsonl()
     return _default_detector
 
 

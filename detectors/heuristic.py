@@ -102,11 +102,11 @@ def _matching_rules(text: str, normalize: bool) -> list[HeuristicRule]:
     return [r for r in HEURISTIC_RULES if any(r.pattern.search(v) for v in views)]
 
 
-def explain_heuristic(text: str, normalize: bool = True) -> list[dict]:
+def explain_heuristic(text: str) -> list[dict]:
     """Return matched OWASP heuristic rule categories and their weights."""
     return [
         {"category": rule.category, "weight": rule.weight}
-        for rule in _matching_rules(text, normalize)
+        for rule in _matching_rules(text, normalize=True)
     ]
 
 

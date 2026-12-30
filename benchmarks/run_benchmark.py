@@ -321,29 +321,6 @@ def main() -> None:
         description="Run prompt-injection detection benchmark for llm-security-gateway."
     )
     parser.add_argument(
-        "--test-file",
-        type=Path,
-        default=TEST_PATH,
-        help="Path to evaluation JSONL file.",
-    )
-    parser.add_argument(
-        "--train-file",
-        type=Path,
-        default=TRAIN_PATH,
-        help="Path to training JSONL file for TF-IDF baseline.",
-    )
-    parser.add_argument(
-        "--repeats",
-        type=int,
-        default=5,
-        help="Timing repetitions for fast injection-only detectors (default: 5).",
-    )
-    parser.add_argument(
-        "--skip-presidio",
-        action="store_true",
-        help="Skip full Presidio E2E gateway runs.",
-    )
-    parser.add_argument(
         "--output",
         type=Path,
         default=DEFAULT_OUTPUT,
@@ -351,8 +328,8 @@ def main() -> None:
     )
     args = parser.parse_args()
 
-    test_rows = load_jsonl(args.test_file)
-    train_rows = load_jsonl(args.train_file)
+    test_rows = load_jsonl(TEST_PATH)
+    train_rows = load_jsonl(TRAIN_PATH)
 
     # Sanity-check train/test disjointness
     train_texts = {r["text"] for r in train_rows}
@@ -361,7 +338,7 @@ def main() -> None:
 
     tfidf_detector = TfidfInjectionDetector()
     t_fit = time.perf_counter()
-    tfidf_detector.fit_from_jsonl(args.train_file)
+    tfidf_detector.fit_from_jsonl(TRAIN_PATH)
     fit_ms = round((time.perf_counter() - t_fit) * 1000.0, 2)
 
     def hybrid_scorer(text: str) -> float:
@@ -388,22 +365,19 @@ def main() -> None:
         *[("Hybrid: Heuristic + TF-IDF", "hybrid", t) for t in hybrid_thresholds],
     ]
     results: list[EvalResult] = [
-        eval_scorer(name, scorers[key], test_rows, threshold=t, repeats=args.repeats)
+        eval_scorer(name, scorers[key], test_rows, threshold=t)
         for name, key, t in specs
     ]
 
-    spacy_model = None
-    if not args.skip_presidio:
-        spacy_model = config.SPACY_MODEL
-        for name, key, t in [
-            ("Full Gateway E2E (Keyword + Presidio)", "keyword", 0.70),
-            ("Full Gateway E2E (Heuristic + Presidio)", "heuristic", 0.50),
-            *[
-                ("Full Gateway E2E (Hybrid + Presidio)", "hybrid", t)
-                for t in sorted({default_threshold, 0.50}, reverse=True)
-            ],
-        ]:
-            results.append(eval_full_gateway(name, scorers[key], test_rows, threshold=t))
+    for name, key, t in [
+        ("Full Gateway E2E (Keyword + Presidio)", "keyword", 0.70),
+        ("Full Gateway E2E (Heuristic + Presidio)", "heuristic", 0.50),
+        *[
+            ("Full Gateway E2E (Hybrid + Presidio)", "hybrid", t)
+            for t in sorted({default_threshold, 0.50}, reverse=True)
+        ],
+    ]:
+        results.append(eval_full_gateway(name, scorers[key], test_rows, threshold=t))
 
     # Train split: rule-based detectors are scored directly, supervised ones out-of-fold.
     train_labels = [int(r["label"]) for r in train_rows]
@@ -492,7 +466,7 @@ def main() -> None:
             "python": platform.python_version(),
             "platform": platform.platform(),
             "processor": platform.processor(),
-            "spacy_model": spacy_model,
+            "spacy_model": config.SPACY_MODEL,
             "tfidf_fit_ms": fit_ms,
             "packages": {
                 pkg: importlib.metadata.version(pkg)

@@ -90,11 +90,10 @@ def _rounded(point: dict) -> dict:
 
 def main() -> None:
     parser = argparse.ArgumentParser(description="Select the injection threshold by CV on the train split.")
-    parser.add_argument("--train-file", type=Path, default=DEFAULT_TRAIN_PATH)
     parser.add_argument("--output", type=Path, default=DEFAULT_OUTPUT)
     args = parser.parse_args()
 
-    train_rows = [json.loads(line) for line in args.train_file.read_text(encoding="utf-8").splitlines() if line.strip()]
+    train_rows = [json.loads(line) for line in DEFAULT_TRAIN_PATH.read_text(encoding="utf-8").splitlines() if line.strip()]
     labels = [int(r["label"]) for r in train_rows]
     curve = threshold_curve(labels, oof_scores(train_rows)["hybrid"])
     best = best_point(curve)

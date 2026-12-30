@@ -81,14 +81,7 @@ def main() -> None:
     parser = argparse.ArgumentParser(
         description="Download deepset/prompt-injections splits from Hugging Face."
     )
-    parser.add_argument(
-        "--splits",
-        nargs="+",
-        default=["test", "train"],
-        choices=["test", "train"],
-        help="Dataset splits to download (default: test train).",
-    )
-    args = parser.parse_args()
+    parser.parse_args()  # no options, but --help must not start a download
 
     manifest = {
         "dataset": DATASET_ID,
@@ -97,7 +90,7 @@ def main() -> None:
         "splits": {},
     }
 
-    for split in args.splits:
+    for split in ["test", "train"]:
         rows = fetch_split(split)
         out_path = DATA_DIR / f"deepset_prompt_injections_{split}.jsonl"
         sha256 = write_jsonl(out_path, rows)

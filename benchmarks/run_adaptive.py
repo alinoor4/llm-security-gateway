@@ -115,16 +115,15 @@ def render_table(payload: dict) -> str:
 
 def main() -> None:
     parser = argparse.ArgumentParser(description="Obfuscation robustness benchmark.")
-    parser.add_argument("--threshold", type=float, default=config.INJECTION_THRESHOLD)
     parser.add_argument("--output", type=Path, default=DEFAULT_OUTPUT)
     args = parser.parse_args()
 
-    payload = run(args.threshold)
+    payload = run(config.INJECTION_THRESHOLD)
     args.output.parent.mkdir(parents=True, exist_ok=True)
     args.output.write_text(json.dumps(payload, indent=2) + "\n", encoding="utf-8")
 
     print(
-        f"\n=== Recall under obfuscation at t={args.threshold:.2f} "
+        f"\n=== Recall under obfuscation at t={config.INJECTION_THRESHOLD:.2f} "
         f"({payload['attacks']} test attacks, {payload['benign']} benign) ==="
     )
     print(render_table(payload))
